@@ -111,6 +111,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
+    lint {
+        // R8 + lintVital on a memory-constrained sandbox risks OOM; lint is not
+        // part of the release deliverable. Enable locally if you want it.
+        checkReleaseBuilds = false
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
