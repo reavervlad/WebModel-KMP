@@ -50,7 +50,9 @@ fun CaptureScreen(controller: BridgeController, providerId: String, onDone: () -
     val plan = LoginCapturePlans.forProvider(providerId)
     val scope = rememberCoroutineScope()
     val session = remember(providerId) {
-        plan?.let { CaptureSession(scope, providerId, provider?.name ?: providerId, it) }
+        plan?.let {
+            CaptureSession(scope, providerId, provider?.name ?: providerId, it, controller.captureUrlOverride.value)
+        }
     }
     var label by remember { mutableStateOf("") }
 
@@ -107,20 +109,24 @@ fun CaptureScreen(controller: BridgeController, providerId: String, onDone: () -
                         GlowDot(AppStyle.Cyan, glowing = false)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "Downloading embedded browser runtime — one-time setup (~300 MB)",
+                            "Downloading browser runtime — one-time setup (Chromium, ~200 MB)",
                             style = MaterialTheme.typography.bodySmall,
                             color = AppStyle.TextMid,
                             modifier = Modifier.weight(1f),
                         )
-                        Text(
-                            "${s.percent}%",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = AppStyle.Cyan,
-                        )
+                        if (s.percent >= 0) {
+                            Text(
+                                "${s.percent}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = AppStyle.Cyan,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
-                    GradientProgressBar(s.percent.coerceIn(0, 100) / 100f)
+                    GradientProgressBar(
+                        if (s.percent >= 0) s.percent.coerceIn(0, 100) / 100f else 0.9f,
+                    )
                 }
             }
             is CaptureUiState.Failed -> StatusCard("${s.message} — use manual paste instead", AppStyle.Error)

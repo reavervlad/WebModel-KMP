@@ -5,9 +5,12 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.webmodel.bridge.app.AppInfo
 import com.webmodel.bridge.app.BridgeController
 import com.webmodel.bridge.app.DoctorResult
 import com.webmodel.bridge.app.ServerUiState
+import com.webmodel.bridge.browser.BrowserAutomationHost
+import com.webmodel.bridge.browser.PlaywrightEngine
 import com.webmodel.bridge.ui.App
 import com.webmodel.bridge.ui.Screen
 import kotlinx.coroutines.delay
@@ -49,7 +52,7 @@ fun main(args: Array<String>) {
             "--shots" -> shotsDir = args.getOrNull(++i)
             "-v", "--verbose" -> verbose = true
             "--version" -> {
-                println("web-model-bridge-kmp 1.3.0")
+                println("web-model-bridge-kmp ${AppInfo.version}")
                 return
             }
             "-h", "--help" -> {
@@ -66,6 +69,11 @@ fun main(args: Array<String>) {
     }
 
     val controller = BridgeController()
+
+    // Expose the Playwright engine to the MCP browser tools (both GUI and
+    // --server-only modes; automation works headless via
+    // -Dwebmodel.browser.headless=1).
+    BrowserAutomationHost.automation = PlaywrightEngine
 
     if (doctor) {
         printDoctor(controller.runDoctor())
@@ -90,20 +98,35 @@ fun main(args: Array<String>) {
 
     if (serverOnly) {
         println()
-        println("  web-model-bridge (KMP)")
+        println("  web-model-bridge (KMP) ${AppInfo.version}")
         println("  ─────────────────────")
         // Explicit --server-only always starts the bridge (CLI flags win).
         controller.startServer(preferredPort = port, hostOverride = host)
         runBlocking {
+            launch {
+                var lastMcp: ServerUiState = ServerUiState.Stopped
+                controller.mcpState.collect { state ->
+                    if (state != lastMcp) {
+                        lastMcp = state
+                        when (state) {
+                            is ServerUiState.Running ->
+                                println("  ✓ MCP server listening on http://${state.host}:${state.port}/mcp")
+                            is ServerUiState.Failed ->
+                                println("  ⚠ MCP server: ${state.message}")
+                            ServerUiState.Stopped -> {}
+                        }
+                    }
+                }
+            }
             controller.serverState.collect { state ->
                 when (state) {
-                    is com.webmodel.bridge.app.ServerUiState.Running -> {
+                    is ServerUiState.Running -> {
                         println("  ✓ Bridge listening on http://${state.host}:${state.port}")
                         println("    OpenAI base URL:     http://${state.host}:${state.port}/v1")
                         println("    Anthropic base URL:  http://${state.host}:${state.port}")
                         println("    (headless mode — press Ctrl+C to stop)")
                     }
-                    is com.webmodel.bridge.app.ServerUiState.Failed -> {
+                    is ServerUiState.Failed -> {
                         println("  ✗ ${state.message}")
                         kotlin.system.exitProcess(1)
                     }

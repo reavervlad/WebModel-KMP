@@ -58,7 +58,12 @@ class CaptureSession(
     val providerId: String,
     val providerName: String,
     val plan: LoginCapturePlan,
+    /** Agent-supplied start URL (MCP browser_open); defaults to the plan URL. */
+    private val loginUrlOverride: String? = null,
 ) {
+    /** URL the embedded browser opens first (plan URL unless overridden). */
+    val startUrl: String get() = loginUrlOverride ?: plan.loginUrl
+
     companion object {
         /** Chat2API-WXS MIN_LOGIN_TIME: ignore tokens present before login. */
         const val MIN_LOGIN_MS = 5_000L

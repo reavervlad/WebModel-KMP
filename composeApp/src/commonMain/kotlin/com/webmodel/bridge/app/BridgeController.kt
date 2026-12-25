@@ -89,7 +89,18 @@ class BridgeController(
     private val _captureTarget = MutableStateFlow<String?>(null)
     val captureTarget: StateFlow<String?> = _captureTarget.asStateFlow()
 
+    /** Agent-supplied start URL for the active capture (MCP browser_open), if any. */
+    private val _captureUrlOverride = MutableStateFlow<String?>(null)
+    val captureUrlOverride: StateFlow<String?> = _captureUrlOverride.asStateFlow()
+
     private var engine: HttpServerEngine? = null
+
+    // ── MCP server (agent control plane, independent of the bridge) ─────────
+
+    private var mcpEngine: HttpServerEngine? = null
+
+    private val _mcpState = MutableStateFlow<ServerUiState>(ServerUiState.Stopped)
+    val mcpState: StateFlow<ServerUiState> = _mcpState.asStateFlow()
 
     init {
         rebuildRegistry()
@@ -103,6 +114,44 @@ class BridgeController(
             while (isActive) {
                 delay(30_000)
                 flushAccountStats()
+            }
+        }
+        syncMcpServer()
+    }
+
+    /**
+     * Bring the MCP server up/down to match settings. Runs on init and after
+     * every settings change; failures surface in [mcpState] without throwing.
+     */
+    fun syncMcpServer() {
+        val settings = _state.value.settings
+        scope.launch {
+            val running = mcpEngine?.isRunning == true
+            if (settings.mcpEnabled && !running) {
+                try {
+                    var port = settings.mcpPort
+                    if (!probePortAvailable(settings.host, port)) {
+                        port = (settings.mcpPort + 1..settings.mcpPort + 49).firstOrNull {
+                            probePortAvailable(settings.host, it)
+                        } ?: run {
+                            _mcpState.value = ServerUiState.Failed(
+                                "No available MCP port found in range ${settings.mcpPort}-${settings.mcpPort + 49}",
+                            )
+                            return@launch
+                        }
+                    }
+                    val service = com.webmodel.bridge.mcp.McpHttpService(this@BridgeController)
+                    val newEngine = createHttpServerEngine()
+                    newEngine.start(settings.host, port, service)
+                    mcpEngine = newEngine
+                    _mcpState.value = ServerUiState.Running(settings.host, port, nowEpochMs())
+                } catch (err: Throwable) {
+                    _mcpState.value = ServerUiState.Failed(err.message ?: "Failed to start MCP server")
+                }
+            } else if (!settings.mcpEnabled && running) {
+                mcpEngine?.stop()
+                mcpEngine = null
+                _mcpState.value = ServerUiState.Stopped
             }
         }
     }
@@ -185,6 +234,8 @@ class BridgeController(
 
     fun updateSettings(transform: (com.webmodel.bridge.store.BridgeSettings) -> com.webmodel.bridge.store.BridgeSettings) {
         updateState { it.copy(settings = transform(it.settings)) }
+        // MCP enable/port may have changed; bring the server in line.
+        syncMcpServer()
     }
 
     fun updateProvider(providerId: String, transform: (ProviderConfig) -> ProviderConfig) {
@@ -246,12 +297,14 @@ class BridgeController(
     // ── Accounts (multi-account web sessions) ────────────────────────────────
 
     /** Start capturing a login for [providerId] in the embedded browser. */
-    fun startCapture(providerId: String) {
+    fun startCapture(providerId: String, urlOverride: String? = null) {
+        _captureUrlOverride.value = urlOverride
         _captureTarget.value = providerId
     }
 
     fun cancelCapture() {
         _captureTarget.value = null
+        _captureUrlOverride.value = null
     }
 
     /**
@@ -441,6 +494,8 @@ class BridgeController(
     fun dispose() {
         flushAccountStats()
         stopServer()
+        mcpEngine?.stop()
+        mcpEngine = null
         scope.cancel()
     }
 

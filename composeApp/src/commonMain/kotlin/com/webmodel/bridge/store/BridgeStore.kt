@@ -19,6 +19,9 @@ data class BridgeSettings(
     /** Collapse multi-turn conversations to a clean single prompt (web upstreams). */
     val simplifyPrompts: Boolean = false,
     val maxRetries: Int = 2,
+    /** MCP (Model Context Protocol) endpoint for AI-agent control, on its own port. */
+    val mcpEnabled: Boolean = true,
+    val mcpPort: Int = 3457,
 )
 
 @Serializable

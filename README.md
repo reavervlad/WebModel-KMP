@@ -66,7 +66,8 @@ A provider is "logged in" when it has an upstream configured. You can point any 
 | 🚦 **Provider queue** | One in-flight chat per provider (web models dislike parallel requests) |
 | 📊 **Metrics** | Requests, success rate, latency per provider, recent-request log |
 | 🖥️ **Native dashboard** | Server control, provider config, models, metrics, doctor |
-| 🌐 **Embedded browser** | Log into any provider inside the app; cookies/tokens/UA captured automatically (Android WebView · desktop Chromium/KCEF) |
+| 🌐 **Automated browser** | Log into any provider in a real Chromium ([Playwright for Java](https://playwright.dev/java) 1.57, persistent profile in `~/.webmodel/browser-profile`); cookies/tokens/UA captured automatically (Android WebView · desktop Playwright Chromium) |
+| 🤖 **MCP server** | Model Context Protocol over HTTP (`/mcp`, default port 3457): 29 tools for AI agents to drive the whole app **and the browser** — snapshot with element refs, click, type, screenshots, Google SSO flows |
 | 👥 **Multi-account** | N captured sessions per provider with round-robin / least-used / random / failover load balancing and auto-rotation on 401/403 |
 | 🩺 **Doctor** | Environment checks (`--doctor` on desktop, button in Settings) |
 | 🔒 **Secure by default** | Binds 127.0.0.1; optional Bearer token on all API routes |
@@ -131,16 +132,19 @@ claude
 
 Ported ideas and battle-tested flows from [Chat2API-WXS](https://github.com/wxs0625/Chat2API-WXS/), adapted to this bridge's provider-first architecture.
 
-### Embedded browser + automatic credential capture
+### Automated browser + automatic credential capture
 
-Open a provider's **Accounts** dialog → *Capture login*: the app embeds a real browser
-(Android: system WebView · Desktop: Chromium via [KCEF](https://github.com/DATL4G/KCEF),
-~300 MB one-time download on first use, then cached in `~/.webmodel/kcef`). You log in
-normally; the session polls the cookie jar (including HttpOnly cookies) and localStorage
-after a minimum-login-time guard, validates captured values (JWT/JWE/opaque heuristics,
-guest accounts rejected — the Chat2API-WXS `isValidToken` rules) and saves the whole
-session (cookies + token + user agent) as a **named account**. A manual paste fallback
-(token / Cookie header from DevTools) is always available.
+Open a provider's **Accounts** dialog → *Capture login*: the app launches a real Chromium
+managed by [Playwright for Java](https://playwright.dev/java) 1.57 (Microsoft) — a
+persistent profile in `~/.webmodel/browser-profile` keeps your logins across app
+restarts, and the browser binaries (~200 MB) download once into `~/.webmodel/playwright`.
+Android uses the system WebView. You log in normally (Google/SSO included — it behaves
+exactly like desktop Chrome); the session polls the cookie jar (including HttpOnly
+cookies) and localStorage after a minimum-login-time guard, validates captured values
+(JWT/JWE/opaque heuristics, guest accounts rejected — the Chat2API-WXS `isValidToken`
+rules) and saves the whole session (cookies + token + user agent) as a **named
+account**. A manual paste fallback (token / Cookie header from DevTools) is always
+available. Headless mode for servers: `webmodel-bridge -Dwebmodel.browser.headless=1`.
 
 Per-provider capture plans (login URL + which cookie/localStorage key authenticates):
 
@@ -181,8 +185,70 @@ one session.
 
 Captured credentials live in the app's private config directory (`bridge-state.json`,
 stored in plaintext like the original's `auth.json`). Treat that file like a password
-store: don't sync or share it. The embedded browser is only used to log *you* into
-*your* accounts — there is no automation of login challenges or captchas.
+store: don't sync or share it. The browser is only used to log *you* into *your*
+accounts — login challenges and captchas are always completed by a human.
+
+## MCP — control the app with AI agents
+
+The app ships a **Model Context Protocol** server over the streamable HTTP transport
+(JSON-RPC 2.0), so AI agents (Claude Code, OpenClaw, custom clients) can drive the whole
+application *and the automated browser*. It runs on its own port (default `3457`, bind
+address follows the host setting) and can be toggled in **Settings → MCP server**.
+
+```jsonc
+// e.g. Claude Code / any MCP HTTP client config
+{
+  "mcpServers": {
+    "webmodel": { "type": "http", "url": "http://127.0.0.1:3457/mcp" }
+  }
+}
+```
+
+Raw JSON-RPC works too:
+
+```bash
+curl -s http://127.0.0.1:3457/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '.result.tools[].name'
+```
+
+### Tools (29)
+
+**App control** — `app_status`, `list_providers`, `list_accounts`, `list_models`,
+`server_start`, `server_stop`, `metrics`, `recent_requests`, `run_doctor`,
+`get_settings`, `update_settings`, `add_provider`, `remove_provider`,
+`add_manual_account`, `remove_account`, `set_account_status`, `set_account_strategy`.
+
+**Browser automation (Playwright-style, mirroring
+[@playwright/mcp](https://github.com/microsoft/playwright-mcp) semantics)** —
+`browser_status`, `browser_open`, `browser_navigate`, `browser_snapshot`,
+`browser_click`, `browser_type`, `browser_cookies`, `browser_local_storage`,
+`browser_execute_js`, `browser_screenshot`, `browser_close`, `browser_save_account`.
+
+`browser_snapshot` returns an accessible-tree rendering of the page with `[eN]` refs on
+every interactive element; `browser_click`/`browser_type` accept those refs (or raw
+`css=`/`text=` selectors). Browser tools require the desktop app (Android reports a
+clear error instead).
+
+### Agent login-capture flow
+
+The reference flow an agent follows to capture a web session (the same flow verified in
+CI against Qwen's Google SSO, reaching `accounts.google.com`):
+
+```
+browser_open(providerId="qwen-web")   # launches Chromium at the login URL
+browser_snapshot                      # → "Log in" [e4]
+browser_click(ref="e4")               # opens the auth page
+browser_snapshot                      # → "Continue with Google" [e5]
+browser_click(ref="e5")               # lands on accounts.google.com
+browser_snapshot                      # Google sign-in form
+# a human (or an agent with credentials) completes the sign-in, then:
+browser_save_account(providerId="qwen-web", label="main")
+```
+
+`browser_save_account` runs the provider's capture plan against the live cookie jar +
+localStorage (same validation as the UI flow) and persists the account; the bridge can
+then serve `qwen-web/*` models through that session.
 
 ## Supported catalog models
 

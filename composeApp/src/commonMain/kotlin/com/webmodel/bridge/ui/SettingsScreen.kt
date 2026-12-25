@@ -39,6 +39,7 @@ fun SettingsScreen(controller: BridgeController) {
     var port by remember(state.settings.port) { mutableStateOf(state.settings.port.toString()) }
     var host by remember(state.settings.host) { mutableStateOf(state.settings.host) }
     var token by remember(state.settings.authToken) { mutableStateOf(state.settings.authToken ?: "") }
+    var mcpPort by remember(state.settings.mcpPort) { mutableStateOf(state.settings.mcpPort.toString()) }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         SectionHeader("Server")
@@ -120,6 +121,56 @@ fun SettingsScreen(controller: BridgeController) {
 
         Spacer(Modifier.height(18.dp))
 
+        // ── MCP (AI-agent control) ──
+        SectionHeader("MCP server (AI agents)")
+        Spacer(Modifier.height(8.dp))
+        GlassCard {
+            val mcpState by controller.mcpState.collectAsState()
+            Text(
+                "Model Context Protocol endpoint: AI agents (Claude Code, OpenClaw, " +
+                    "custom clients) connect to http://<host>:<port>/mcp and can drive " +
+                    "the whole app and the automated browser.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = mcpPort,
+                    onValueChange = { mcpPort = it.filter { c -> c.isDigit() }.take(5) },
+                    label = { Text("MCP port") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
+            SettingSwitch("Enable MCP server", state.settings.mcpEnabled) { v ->
+                val portNum = mcpPort.toIntOrNull()?.takeIf { it in 1..65535 }
+                controller.updateSettings {
+                    it.copy(mcpEnabled = v, mcpPort = portNum ?: it.mcpPort)
+                }
+            }
+            if (mcpState is com.webmodel.bridge.app.ServerUiState.Running) {
+                val running = mcpState as com.webmodel.bridge.app.ServerUiState.Running
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Listening on http://${running.host}:${running.port}/mcp",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = AppStyle.Success,
+                )
+            } else if (mcpState is com.webmodel.bridge.app.ServerUiState.Failed) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "MCP failed: ${(mcpState as com.webmodel.bridge.app.ServerUiState.Failed).message}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppStyle.Error,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
         // ── Doctor ──
         SectionHeader("Doctor")
         Spacer(Modifier.height(8.dp))
@@ -171,7 +222,7 @@ fun SettingsScreen(controller: BridgeController) {
         Spacer(Modifier.height(8.dp))
         GlassCard {
             Text(
-                "web-model-bridge (KMP) 1.2.0 — Kotlin Multiplatform port of the " +
+                "web-model-bridge (KMP) ${com.webmodel.bridge.app.AppInfo.version} — Kotlin Multiplatform port of the " +
                     "web-model-bridge project. MIT license.",
                 style = MaterialTheme.typography.bodyMedium,
             )
