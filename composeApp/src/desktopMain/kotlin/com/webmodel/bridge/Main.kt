@@ -72,6 +72,8 @@ fun main(args: Array<String>) {
         println()
         println("  web-model-bridge (KMP)")
         println("  ─────────────────────")
+        // Explicit --server-only always starts the bridge (CLI flags win).
+        controller.startServer(preferredPort = port, hostOverride = host)
         runBlocking {
             controller.serverState.collect { state ->
                 when (state) {
@@ -93,8 +95,10 @@ fun main(args: Array<String>) {
     }
 
     application {
-        if (controller.state.value.settings.autoStart) {
-            controller.startServer()
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (controller.state.value.settings.autoStart) {
+                controller.startServer()
+            }
         }
 
         Window(

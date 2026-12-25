@@ -132,8 +132,8 @@ class UpstreamProviderTest {
     fun streamsTextDeltasFromSse() = kotlinx.coroutines.runBlocking {
         val http = FakeUpstreamHttp(
             sseLines = listOf(
-                """data: {"choices":[{"delta":{"content":"Hel"}}]}""",
-                """data: {"choices":[{"delta":{"content":"lo"}}]}""",
+                """data: {"choices":[{"delta":{"role":"assistant","content":"Hel"},"finish_reason":null}]}""",
+                """data: {"choices":[{"delta":{"content":"lo"},"finish_reason":null}]}""",
                 """data: {"choices":[{"delta":{},"finish_reason":"stop"}]}""",
                 "data: [DONE]",
             ),

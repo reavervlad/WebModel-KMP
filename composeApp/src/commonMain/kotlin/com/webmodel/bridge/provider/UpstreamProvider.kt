@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -123,10 +124,15 @@ class UpstreamProvider(
                         return@collect
                     }
 
-                    choice["delta"]?.jsonObject?.get("content")?.jsonPrimitive?.content?.let { delta ->
+                    // JsonNull must not be read as the literal string "null".
+                    val contentEl = choice["delta"]?.jsonObject?.get("content")
+                    if (contentEl != null && contentEl !is JsonNull) {
+                        val delta = contentEl.jsonPrimitive.content
                         if (delta.isNotEmpty()) emit(StreamEvent.TextDelta(delta))
                     }
-                    choice["finish_reason"]?.jsonPrimitive?.content?.let { reason ->
+                    val finishEl = choice["finish_reason"]
+                    if (finishEl != null && finishEl !is JsonNull) {
+                        val reason = finishEl.jsonPrimitive.content
                         if (reason.isNotBlank() && !done) {
                             emit(StreamEvent.Done(finishReason(reason)))
                             done = true
