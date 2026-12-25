@@ -48,6 +48,7 @@ import com.webmodel.bridge.provider.WebProviderCatalog
 fun ProvidersScreen(controller: BridgeController) {
     val state by controller.state.collectAsState()
     var editing by remember { mutableStateOf<ProviderConfig?>(null) }
+    var accountsFor by remember { mutableStateOf<ProviderConfig?>(null) }
 
     Column {
         Row(
@@ -75,9 +76,25 @@ fun ProvidersScreen(controller: BridgeController) {
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.providers, key = { it.id }) { provider ->
-                ProviderRow(provider) { editing = provider }
+                ProviderRow(
+                    provider,
+                    onEdit = { editing = provider },
+                    onAccounts = { accountsFor = provider },
+                )
             }
         }
+    }
+
+    accountsFor?.let { provider ->
+        AccountsDialog(
+            controller = controller,
+            provider = provider,
+            onDismiss = { accountsFor = null },
+            onCapture = {
+                controller.startCapture(provider.id)
+                accountsFor = null
+            },
+        )
     }
 
     editing?.let { config ->
@@ -109,7 +126,7 @@ fun ProvidersScreen(controller: BridgeController) {
 }
 
 @Composable
-private fun ProviderRow(provider: ProviderConfig, onEdit: () -> Unit) {
+private fun ProviderRow(provider: ProviderConfig, onEdit: () -> Unit, onAccounts: () -> Unit) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -125,15 +142,31 @@ private fun ProviderRow(provider: ProviderConfig, onEdit: () -> Unit) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (provider.isConfigured) {
-                        "${provider.baseUrl} · ${provider.models.size} models"
-                    } else {
-                        "not configured — tap to set an upstream endpoint"
+                    buildString {
+                        if (provider.accounts.isNotEmpty()) {
+                            append("${provider.accounts.count { it.isActive }} accounts · ")
+                        }
+                        if (provider.upstreamReady) {
+                            append("${provider.baseUrl} · ${provider.models.size} models")
+                        } else if (provider.accounts.isNotEmpty()) {
+                            append("${provider.accounts.size} captured session(s), no upstream")
+                        } else {
+                            append("not configured — tap to set an upstream endpoint")
+                        }
                     },
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            run {
+                IconButton(onClick = onAccounts) {
+                    Icon(
+                        AppIcons.Person,
+                        contentDescription = "Accounts of ${provider.name}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Icon(
                 AppIcons.Edit,

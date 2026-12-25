@@ -22,8 +22,8 @@ Real captures of the desktop dashboard (server running against a live upstream):
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Providers](docs/screenshots/providers.png) |
 | **Models** | **Metrics** |
 | ![Models](docs/screenshots/models.png) | ![Metrics](docs/screenshots/metrics.png) |
-| **Settings + Doctor** | |
-| ![Settings](docs/screenshots/settings.png) | |
+| **Settings + Doctor** | **Login capture (embedded browser)** |
+| ![Settings](docs/screenshots/settings.png) | ![Capture](docs/screenshots/capture.png) |
 
 Reproduce them headlessly with `webmodel-bridge --shots <dir>` (Xvfb-friendly).
 
@@ -57,13 +57,15 @@ A provider is "logged in" when it has an upstream configured. You can point any 
 
 | Feature | Description |
 | --- | --- |
-| 🔌 **11 catalog providers** | Claude, ChatGPT, DeepSeek, Kimi, Qwen, GLM, Grok, Gemini, Perplexity, Doubao, Xiaomimo — 16 models |
+| 🔌 **11 catalog providers** | Claude, ChatGPT, DeepSeek, Kimi, Qwen, GLM, Grok, Gemini, Perplexity, Doubao, Xiaomimo — 24 models |
 | ➕ **Custom providers** | Any OpenAI-compatible endpoint + model remapping |
 | 🔄 **Dual API format** | OpenAI (`/v1/chat/completions`) + Anthropic (`/v1/messages`) |
 | 🔄 **Router** | Fallbacks + exponential-backoff retries per provider |
 | 🚦 **Provider queue** | One in-flight chat per provider (web models dislike parallel requests) |
 | 📊 **Metrics** | Requests, success rate, latency per provider, recent-request log |
 | 🖥️ **Native dashboard** | Server control, provider config, models, metrics, doctor |
+| 🌐 **Embedded browser** | Log into any provider inside the app; cookies/tokens/UA captured automatically (Android WebView · desktop Chromium/KCEF) |
+| 👥 **Multi-account** | N captured sessions per provider with round-robin / least-used / random / failover load balancing and auto-rotation on 401/403 |
 | 🩺 **Doctor** | Environment checks (`--doctor` on desktop, button in Settings) |
 | 🔒 **Secure by default** | Binds 127.0.0.1; optional Bearer token on all API routes |
 | 💻 **Cross-platform** | Android 8.0+ (APK) and Ubuntu/Debian desktop (.deb) |
@@ -122,6 +124,63 @@ claude
 ```
 
 **Cursor:** Settings → Models → Override OpenAI Base URL → `http://127.0.0.1:3456/v1`
+
+## Multi-account sessions & embedded browser capture
+
+Ported ideas and battle-tested flows from [Chat2API-WXS](https://github.com/wxs0625/Chat2API-WXS/), adapted to this bridge's provider-first architecture.
+
+### Embedded browser + automatic credential capture
+
+Open a provider's **Accounts** dialog → *Capture login*: the app embeds a real browser
+(Android: system WebView · Desktop: Chromium via [KCEF](https://github.com/DATL4G/KCEF),
+~300 MB one-time download on first use, then cached in `~/.webmodel/kcef`). You log in
+normally; the session polls the cookie jar (including HttpOnly cookies) and localStorage
+after a minimum-login-time guard, validates captured values (JWT/JWE/opaque heuristics,
+guest accounts rejected — the Chat2API-WXS `isValidToken` rules) and saves the whole
+session (cookies + token + user agent) as a **named account**. A manual paste fallback
+(token / Cookie header from DevTools) is always available.
+
+Per-provider capture plans (login URL + which cookie/localStorage key authenticates):
+
+| Platform | Credential source | Plan status |
+| --- | --- | --- |
+| DeepSeek | localStorage `userToken` | ✅ verified (ported from Chat2API-WXS) |
+| GLM | cookie `chatglm_refresh_token` | ✅ verified |
+| Kimi | cookie `kimi-auth` / localStorage `token` | ✅ verified |
+| Qwen | localStorage `token` / cookie `token` | ✅ verified |
+| Perplexity | cookie `__Secure-next-auth.session-token` | ✅ verified |
+| MiMo | cookies `serviceToken`+`userId`+`xiaomichatbot_ph` | ✅ verified |
+| Claude | cookie `sessionKey` | ⚠️ best-effort, unverified |
+| ChatGPT | cookie `__Secure-next-auth.session-token` | ⚠️ best-effort, unverified |
+| Grok | cookies `sso`/`sso-rw` | ⚠️ best-effort, unverified |
+| Gemini | cookies `__Secure-1PSID`/`__Secure-3PSID` | ⚠️ best-effort, unverified |
+| Doubao | localStorage `accessToken` / cookie `sessionid` | ⚠️ best-effort, unverified |
+
+"Verified" plans are ported from Chat2API-WXS's extraction configs; the UI marks the rest
+and asks you to double-check before relying on them. You complete any login challenge
+(including captchas) yourself — the app only captures the session you create.
+
+### Load balancing across accounts
+
+Each provider stores N accounts and one strategy; every request picks an account,
+replays its cookies/token/UA upstream, and rotates on failure:
+
+| Strategy | Behavior |
+| --- | --- |
+| **Round robin** (default) | Rotates through active accounts in order |
+| **Least used** | Picks the account with the fewest requests, then oldest-used (Chat2API "fill-first") |
+| **Random** | Uniform random choice |
+| **Failover** | Sticks to the first healthy account; accounts failing 3× within 60 s are skipped until recovery |
+
+Accounts rejected upstream with 401/403 are flagged **expired** automatically (excluded
+from rotation until re-captured), usage counters feed the `Least used` strategy and a soft
+per-account daily limit, and per-account concurrency slots keep bursts from piling onto
+one session.
+
+Captured credentials live in the app's private config directory (`bridge-state.json`,
+stored in plaintext like the original's `auth.json`). Treat that file like a password
+store: don't sync or share it. The embedded browser is only used to log *you* into
+*your* accounts — there is no automation of login challenges or captchas.
 
 ## Supported catalog models
 

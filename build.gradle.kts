@@ -5,3 +5,7 @@ plugins {
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.kotlinSerialization) apply false
 }
+
+// NOTE: jogamp.org's maven repo is behind an anti-bot challenge and serves
+// HTML instead of POMs to build tools. jogamp artifacts resolve from Maven
+// Central with the version force in composeApp/build.gradle.kts.

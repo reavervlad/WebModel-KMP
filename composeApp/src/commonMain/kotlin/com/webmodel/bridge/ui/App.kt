@@ -50,6 +50,16 @@ fun App(
 ) {
     val serverState by controller.serverState.collectAsState()
 
+    // Embedded-browser login capture takes over the whole shell until the
+    // session is saved or cancelled.
+    val captureTarget by controller.captureTarget.collectAsState()
+    if (captureTarget != null) {
+        WebModelTheme {
+            CaptureScreen(controller, captureTarget!!) { controller.cancelCapture() }
+        }
+        return
+    }
+
     WebModelTheme {
         BoxWithConstraints {
             val wide = maxWidth > 840.dp
@@ -59,6 +69,7 @@ fun App(
                 val driven by screenDriver.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(driven) { selected.value = driven }
             }
+
 
             val screen = selected.value
             val content: @Composable () -> Unit = {

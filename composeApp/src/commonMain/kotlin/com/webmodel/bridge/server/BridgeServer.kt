@@ -123,7 +123,7 @@ class BridgeServer(
         val body = buildJsonObject {
             put("name", "web-model-bridge")
             put("implementation", "webmodel-kmp")
-            put("version", "1.1.0")
+            put("version", "1.2.0")
             put("status", "healthy")
             put("dashboard", "Open the WebModel app UI")
             put("endpoints", buildJsonArray {

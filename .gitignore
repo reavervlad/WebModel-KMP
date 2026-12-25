@@ -28,3 +28,7 @@ composeApp/build/
 
 # Logs
 *.log
+
+# KCEF embedded-browser runtime (downloaded at runtime)
+composeApp/core/
+kcef-bundle/

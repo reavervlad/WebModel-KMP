@@ -114,6 +114,39 @@ object AppIcons {
         }
     }
 
+    /** Accounts — person. */
+    val Person: ImageVector by lazy {
+        icon("person") {
+            moveTo(12f, 4.5f)
+            curveTo(14f, 4.5f, 15.4f, 6f, 15.4f, 8f)
+            curveTo(15.4f, 10f, 14f, 11.5f, 12f, 11.5f)
+            curveTo(10f, 11.5f, 8.6f, 10f, 8.6f, 8f)
+            curveTo(8.6f, 6f, 10f, 4.5f, 12f, 4.5f)
+            moveTo(5f, 19.5f)
+            curveTo(5f, 15.9f, 8.1f, 14f, 12f, 14f)
+            curveTo(15.9f, 14f, 19f, 15.9f, 19f, 19.5f)
+        }
+    }
+
+    /** Embedded browser — globe. */
+    val Globe: ImageVector by lazy {
+        icon("globe") {
+            moveTo(12f, 3.5f)
+            curveTo(16.1f, 3.5f, 19.4f, 6.9f, 19.4f, 11f)
+            curveTo(19.4f, 15.1f, 16.1f, 18.5f, 12f, 18.5f)
+            curveTo(7.9f, 18.5f, 4.6f, 15.1f, 4.6f, 11f)
+            curveTo(4.6f, 6.9f, 7.9f, 3.5f, 12f, 3.5f)
+            moveTo(4.6f, 11f)
+            lineTo(19.4f, 11f)
+            moveTo(12f, 3.5f)
+            curveTo(10f, 5.5f, 9.2f, 8f, 9.2f, 11f)
+            curveTo(9.2f, 14f, 10f, 16.5f, 12f, 18.5f)
+            moveTo(12f, 3.5f)
+            curveTo(14f, 5.5f, 14.8f, 8f, 14.8f, 11f)
+            curveTo(14.8f, 14f, 14f, 16.5f, 12f, 18.5f)
+        }
+    }
+
     val Delete: ImageVector by lazy {
         icon("delete") {
             moveTo(5f, 7f)

@@ -49,7 +49,7 @@ fun main(args: Array<String>) {
             "--shots" -> shotsDir = args.getOrNull(++i)
             "-v", "--verbose" -> verbose = true
             "--version" -> {
-                println("web-model-bridge-kmp 1.1.0")
+                println("web-model-bridge-kmp 1.2.0")
                 return
             }
             "-h", "--help" -> {
@@ -168,6 +168,29 @@ private fun runScreenshotSession(
                 fireRealTraffic(running.host, running.port)
             }
 
+            // Seed demo accounts so the multi-account UI shows real content.
+            if (running != null) {
+                val demoToken = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkZW1vIn0.sig"
+                controller.saveCapturedAccount(
+                    providerId = "glm-web",
+                    credentials = mapOf("chatglm_refresh_token" to demoToken),
+                    cookies = mapOf(
+                        "chatglm_refresh_token" to "rt_demo_0123456789",
+                        "chatglm_session" to "sess_demo_0123456789",
+                    ),
+                    userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/148.0 Safari/537.36",
+                    label = "Work",
+                )
+                controller.saveCapturedAccount(
+                    providerId = "glm-web",
+                    credentials = mapOf("chatglm_refresh_token" to "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJkZW1vMiJ9.sig"),
+                    cookies = mapOf("chatglm_refresh_token" to "rt_demo_9876543210"),
+                    userAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/148.0 Safari/537.36",
+                    label = "Personal",
+                )
+                controller.setAccountSettings("glm-web", com.webmodel.bridge.provider.AccountStrategy.LEAST_USED, 2, 0)
+            }
+
             val robot = Robot()
             val shots = listOf(
                 "dashboard" to Screen.Dashboard,
@@ -185,6 +208,17 @@ private fun runScreenshotSession(
                 ImageIO.write(img, "png", target)
                 println("screenshot saved: ${target.absolutePath}")
             }
+
+            // Embedded-browser capture flow (the runtime download starts in
+            // the background; the UI shows progress + the manual fallback).
+            controller.startCapture("glm-web")
+            driver.value = Screen.Providers // any screen; CaptureScreen takes over
+            // Give the first-run Chromium runtime download time to finish so
+            // the capture shows a live page.
+            delay(150_000)
+            val img = robot.createScreenCapture(Rectangle(0, 0, 1150, 780))
+            ImageIO.write(img, "png", File(outDir, "shot-capture.png"))
+            println("screenshot saved: ${File(outDir, "shot-capture.png").absolutePath}")
             kotlin.system.exitProcess(0)
         }
 

@@ -61,8 +61,21 @@ kotlin {
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
+                // Embedded Chromium for login capture (Android uses the system WebView).
+                implementation("dev.datlag:kcef:2025.03.23")
             }
         }
+    }
+}
+
+// KCEF's jcef POM pins jogamp 2.5.0, which only exists on jogamp.org's
+// anti-bot-protected repo; Maven Central hosts 2.6.0. The embedded browser
+// uses heavyweight AWT rendering (CefRendering.DEFAULT), so jogamp is a
+// runtime-only transitive dependency that never loads in our code path.
+configurations.all {
+    resolutionStrategy {
+        force("org.jogamp.gluegen:gluegen-rt:2.6.0")
+        force("org.jogamp.jogl:jogl-all:2.6.0")
     }
 }
 
@@ -75,8 +88,8 @@ android {
         applicationId = "com.webmodel.bridge"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     val keystorePropsFile = rootProject.file("composeApp/signing/keystore.properties")
@@ -134,14 +147,15 @@ compose.desktop {
             targetFormats(TargetFormat.Deb)
 
             packageName = "webmodel-bridge"
-            packageVersion = "1.1.0"
+            packageVersion = "1.2.0"
             description = "Kotlin Multiplatform bridge exposing AI models through OpenAI- and Anthropic-compatible APIs"
             vendor = "WebModel"
             copyright = "© 2026 WebModel-KMP contributors. MIT license."
             licenseFile = rootProject.file("LICENSE")
 
-            // JRE modules bundled via jlink (jdk.crypto.ec keeps HTTPS upstreams working)
-            modules("java.base", "java.logging", "java.naming", "jdk.crypto.ec", "jdk.unsupported")
+            // JRE modules bundled via jlink (jdk.crypto.ec keeps HTTPS upstreams working,
+            // java.desktop is needed by the Compose UI and the embedded browser)
+            modules("java.base", "java.desktop", "java.logging", "java.naming", "jdk.crypto.ec", "jdk.unsupported")
 
             linux {
                 iconFile = rootProject.file("composeApp/src/desktopMain/resources/icon.png")
@@ -150,8 +164,14 @@ compose.desktop {
                 installationPath = "/opt/webmodel-bridge"
             }
 
-            // Keep memory footprint low: single-connection local bridge
-            jvmArgs("-Xmx512m", "-Dfile.encoding=UTF-8")
+            // Keep memory footprint low: single-connection local bridge.
+            // add-opens is required by the embedded Chromium browser (KCEF).
+            jvmArgs(
+                "-Xmx512m",
+                "-Dfile.encoding=UTF-8",
+                "--add-opens", "java.desktop/sun.awt=ALL-UNNAMED",
+                "--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED",
+            )
         }
     }
 }

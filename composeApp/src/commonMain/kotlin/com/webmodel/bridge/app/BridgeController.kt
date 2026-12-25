@@ -7,8 +7,12 @@ import com.webmodel.bridge.core.ProviderRegistry
 import com.webmodel.bridge.core.RequestMetric
 import com.webmodel.bridge.core.Router
 import com.webmodel.bridge.core.nowEpochMs
+import com.webmodel.bridge.provider.AccountManager
+import com.webmodel.bridge.provider.AccountStatus
+import com.webmodel.bridge.provider.AccountStrategy
 import com.webmodel.bridge.provider.ProviderConfig
 import com.webmodel.bridge.provider.UpstreamProvider
+import com.webmodel.bridge.provider.WebAccount
 import com.webmodel.bridge.server.BridgeServer
 import com.webmodel.bridge.server.HttpServerEngine
 import com.webmodel.bridge.server.ManagementResult
@@ -20,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +82,13 @@ class BridgeController(
     val registry = ProviderRegistry()
     private val queue = ProviderQueue()
 
+    /** Multi-account scheduling state (strategy, failures, concurrency slots). */
+    val accountManager = AccountManager()
+
+    /** Provider whose login is being captured in the embedded browser, if any. */
+    private val _captureTarget = MutableStateFlow<String?>(null)
+    val captureTarget: StateFlow<String?> = _captureTarget.asStateFlow()
+
     private var engine: HttpServerEngine? = null
 
     init {
@@ -83,6 +96,14 @@ class BridgeController(
         metrics.onChange = {
             _metricsSummary.value = metrics.getSummary()
             _recentLogs.value = metrics.getRecent(100)
+        }
+        // Persist account usage stats periodically (usage lives in the
+        // AccountManager runtime between flushes).
+        scope.launch {
+            while (isActive) {
+                delay(30_000)
+                flushAccountStats()
+            }
         }
     }
 
@@ -207,10 +228,156 @@ class BridgeController(
         val simplify = _state.value.settings.simplifyPrompts
         registry.replaceAll(
             _state.value.providers.map { cfg ->
-                UpstreamProvider(cfg, upstreamHttp, simplify)
+                UpstreamProvider(
+                    cfg,
+                    upstreamHttp,
+                    simplify,
+                    accountManager = accountManager,
+                    onAccountExpired = { providerId, accountId ->
+                        // Session rejected upstream: mark the account expired so
+                        // the scheduler stops picking it (persisted).
+                        setAccountStatus(providerId, accountId, AccountStatus.EXPIRED)
+                    },
+                )
             },
         )
     }
+
+    // ── Accounts (multi-account web sessions) ────────────────────────────────
+
+    /** Start capturing a login for [providerId] in the embedded browser. */
+    fun startCapture(providerId: String) {
+        _captureTarget.value = providerId
+    }
+
+    fun cancelCapture() {
+        _captureTarget.value = null
+    }
+
+    /**
+     * Store a captured session as a new account (or refresh an existing one
+     * — accounts are keyed by their primary credential value).
+     */
+    fun saveCapturedAccount(
+        providerId: String,
+        credentials: Map<String, String>,
+        cookies: Map<String, String>,
+        userAgent: String,
+        label: String,
+    ) {
+        val primary = credentials.values.firstOrNull { it.isNotBlank() } ?: return
+        updateProvider(providerId) { provider ->
+            val existing = provider.accounts.firstOrNull { it.credentials.values.contains(primary) }
+            val updated = existing?.copy(
+                credentials = credentials,
+                cookies = cookies,
+                userAgent = userAgent,
+                status = AccountStatus.ACTIVE,
+                errorMessage = "",
+            ) ?: WebAccount(
+                id = nextAccountId(provider.accounts),
+                label = label.ifBlank { "Account ${provider.accounts.size + 1}" },
+                credentials = credentials,
+                cookies = cookies,
+                userAgent = userAgent,
+                status = AccountStatus.ACTIVE,
+                createdAt = nowEpochMs(),
+            )
+            provider.copy(accounts = provider.accounts.filter { it.id != updated.id } + updated)
+        }
+        _captureTarget.value = null
+    }
+
+    /** Manually add an account from pasted credentials/cookies. */
+    fun addManualAccount(providerId: String, label: String, token: String, cookiesRaw: String) {
+        val credentials = if (token.isNotBlank()) mapOf("token" to token.trim()) else emptyMap()
+        val cookies = parseCookieHeader(cookiesRaw)
+        if (credentials.isEmpty() && cookies.isEmpty()) return
+        updateProvider(providerId) { provider ->
+            provider.copy(
+                accounts = provider.accounts + WebAccount(
+                    id = nextAccountId(provider.accounts),
+                    label = label.ifBlank { "Account ${provider.accounts.size + 1}" },
+                    credentials = credentials,
+                    cookies = cookies,
+                    status = AccountStatus.ACTIVE,
+                    createdAt = nowEpochMs(),
+                ),
+            )
+        }
+    }
+
+    fun removeAccount(providerId: String, accountId: String) {
+        updateProvider(providerId) { provider ->
+            provider.copy(accounts = provider.accounts.filter { it.id != accountId })
+        }
+    }
+
+    fun setAccountStatus(providerId: String, accountId: String, status: AccountStatus) {
+        updateProvider(providerId) { provider ->
+            provider.copy(
+                accounts = provider.accounts.map {
+                    if (it.id == accountId) it.copy(status = status) else it
+                },
+            )
+        }
+    }
+
+    fun setAccountSettings(
+        providerId: String,
+        strategy: AccountStrategy,
+        maxConcurrency: Int,
+        dailyLimit: Long,
+    ) {
+        updateProvider(providerId) { provider ->
+            provider.copy(
+                strategy = strategy,
+                maxConcurrency = maxConcurrency.coerceIn(1, 16),
+                dailyLimitPerAccount = dailyLimit.coerceAtLeast(0),
+            )
+        }
+    }
+
+    /** Merge AccountManager usage stats into the persisted accounts. */
+    fun flushAccountStats() {
+        val providers = _state.value.providers.map { provider ->
+            if (provider.accounts.isEmpty()) {
+                provider
+            } else {
+                provider.copy(
+                    accounts = provider.accounts.map { account ->
+                        val s = accountManager.statsOf(account)
+                        if (s.requestCount > account.requestCount || s.lastUsedMs > account.lastUsed) {
+                            account.copy(
+                                requestCount = maxOf(account.requestCount, s.requestCount),
+                                lastUsed = maxOf(account.lastUsed, s.lastUsedMs),
+                            )
+                        } else {
+                            account
+                        }
+                    },
+                )
+            }
+        }
+        val changed = providers != _state.value.providers
+        if (changed) {
+            val newState = _state.value.copy(providers = providers)
+            _state.value = newState
+            store.save(newState)
+        }
+    }
+
+    /** "a=1; b=2" → {a:1, b:2}, tolerant of newlines and empty segments. */
+    private fun parseCookieHeader(raw: String): Map<String, String> =
+        raw.split(';', '\n')
+            .mapNotNull { seg ->
+                val idx = seg.indexOf('=')
+                if (idx <= 0) return@mapNotNull null
+                val name = seg.substring(0, idx).trim()
+                val value = seg.substring(idx + 1).trim()
+                if (name.isEmpty()) null else name to value
+            }
+            .toMap()
 
     // ── Doctor ────────────────────────────────────────────────────────────────
 
@@ -272,7 +439,14 @@ class BridgeController(
     fun clearMetrics() = metrics.clear()
 
     fun dispose() {
+        flushAccountStats()
         stopServer()
         scope.cancel()
+    }
+
+    /** Next account id, continuing the "acc-N" sequence of the provider. */
+    private fun nextAccountId(accounts: List<WebAccount>): String {
+        val max = accounts.mapNotNull { it.id.removePrefix("acc-").toIntOrNull() }.maxOrNull() ?: 0
+        return "acc-${max + 1}"
     }
 }

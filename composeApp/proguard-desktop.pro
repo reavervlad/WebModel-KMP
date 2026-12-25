@@ -8,3 +8,9 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -dontwarn org.slf4j.**
+
+# Embedded browser (JCEF via KCEF) — reflection-heavy, keep everything.
+-keep class org.cef.** { *; }
+-keep class dev.datlag.kcef.** { *; }
+-dontwarn org.jogamp.**
+-dontwarn com.jogamp.**
