@@ -2,6 +2,7 @@ package com.webmodel.bridge.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,9 +56,9 @@ fun CaptureScreen(controller: BridgeController, providerId: String, onDone: () -
 
     if (provider == null || plan == null || session == null) {
         Column(Modifier.padding(20.dp)) {
-            Text("Login capture is not available for this provider.", style = MaterialTheme.typography.bodyLarge)
+            Text("Login capture is not available for this provider.", style = MaterialTheme.typography.bodyLarge, color = AppStyle.TextHi)
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = onDone) { Text("Back") }
+            GhostButton("Back") { onDone() }
         }
         return
     }
@@ -73,49 +74,68 @@ fun CaptureScreen(controller: BridgeController, providerId: String, onDone: () -
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    if (plan.verified) {
-                        "Log in below; the session is captured automatically."
-                    } else {
-                        "Unverified plan for this platform — double-check the captured credentials."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (plan.verified) {
+                            "Log in below; the session is captured automatically."
+                        } else {
+                            "Unverified plan — double-check captured credentials before relying on them."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppStyle.TextMid,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!plan.verified) {
+                        Pill("UNVERIFIED", AppStyle.Warn, filled = true, dot = false)
+                    }
+                }
             }
-            OutlinedButton(onClick = {
+            GhostButton("Cancel") {
                 session.stop()
                 controller.cancelCapture()
                 onDone()
-            }) { Text("Cancel") }
+            }
         }
         Spacer(Modifier.height(10.dp))
 
         // Status strip
         when (val s = captureState) {
-            is CaptureUiState.BrowserLoading -> StatusCard("⏳ ${s.message}")
+            is CaptureUiState.BrowserLoading -> StatusCard(s.message, AppStyle.Info)
             is CaptureUiState.DownloadingBrowser -> {
-                Column {
-                    StatusCard("Downloading embedded browser (${s.percent}%) — one-time setup (~300 MB)")
-                    Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { (s.percent.coerceIn(0, 100)) / 100f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                GlassCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlowDot(AppStyle.Cyan, glowing = false)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Downloading embedded browser runtime — one-time setup (~300 MB)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppStyle.TextMid,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${s.percent}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = AppStyle.Cyan,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    GradientProgressBar(s.percent.coerceIn(0, 100) / 100f)
                 }
             }
-            is CaptureUiState.Failed -> StatusCard("⚠ ${s.message} — use manual paste instead")
+            is CaptureUiState.Failed -> StatusCard("${s.message} — use manual paste instead", AppStyle.Error)
             is CaptureUiState.Ready -> StatusCard(
-                "✓ Session captured (${s.matchedKeys.joinToString { it }}) — save it below",
+                "Session captured (${s.matchedKeys.joinToString { it }}) — save it below",
+                AppStyle.Success,
             )
             CaptureUiState.Idle -> {}
         }
         Spacer(Modifier.height(10.dp))
 
         // Browser surface
-        OutlinedCard(
-            Modifier.fillMaxWidth().weight(1f),
-            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        GlassCard(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(0.dp),
         ) {
             EmbeddedBrowserView(session = session, modifier = Modifier.fillMaxSize())
         }
@@ -132,22 +152,20 @@ fun CaptureScreen(controller: BridgeController, providerId: String, onDone: () -
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
-                Button(
-                    onClick = {
-                        val captured = session.result()
-                        session.stop()
-                        scope.launch(Dispatchers.Default) {
-                            controller.saveCapturedAccount(
-                                providerId = providerId,
-                                credentials = captured.credentials,
-                                cookies = captured.cookies,
-                                userAgent = captured.userAgent,
-                                label = label.trim(),
-                            )
-                        }
-                        onDone()
-                    },
-                ) { Text("Save account") }
+                GradientButton("Save account") {
+                    val captured = session.result()
+                    session.stop()
+                    scope.launch(Dispatchers.Default) {
+                        controller.saveCapturedAccount(
+                            providerId = providerId,
+                            credentials = captured.credentials,
+                            cookies = captured.cookies,
+                            userAgent = captured.userAgent,
+                            label = label.trim(),
+                        )
+                    }
+                    onDone()
+                }
             }
         } else {
             ManualCaptureFallback(providerId = providerId, controller = controller, onDone = onDone)
@@ -156,14 +174,18 @@ fun CaptureScreen(controller: BridgeController, providerId: String, onDone: () -
 }
 
 @Composable
-private fun StatusCard(message: String) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Text(
-            message,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(10.dp),
-        )
+private fun StatusCard(message: String, color: androidx.compose.ui.graphics.Color) {
+    GlassCard(contentPadding = PaddingValues(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GlowDot(color)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = AppStyle.TextMid,
+            )
+        }
     }
 }
 
@@ -176,9 +198,7 @@ private fun ManualCaptureFallback(providerId: String, controller: BridgeControll
     var cookies by remember { mutableStateOf("") }
 
     if (!open) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("No embedded browser? Paste credentials manually")
-        }
+        GhostButton("No embedded browser? Paste credentials manually", onClick = { open = true }, modifier = Modifier.fillMaxWidth())
         return
     }
 
@@ -207,15 +227,15 @@ private fun ManualCaptureFallback(providerId: String, controller: BridgeControll
         )
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { open = false }) { Text("Close") }
-            Button(
-                onClick = {
-                    controller.addManualAccount(providerId, label.trim(), token.trim(), cookies)
-                    controller.cancelCapture()
-                    onDone()
-                },
+            GhostButton("Close") { open = false }
+            GradientButton(
+                "Save manually",
                 enabled = token.isNotBlank() || cookies.isNotBlank(),
-            ) { Text("Save manually") }
+            ) {
+                controller.addManualAccount(providerId, label.trim(), token.trim(), cookies)
+                controller.cancelCapture()
+                onDone()
+            }
         }
     }
 }

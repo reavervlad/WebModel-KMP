@@ -49,7 +49,7 @@ fun main(args: Array<String>) {
             "--shots" -> shotsDir = args.getOrNull(++i)
             "-v", "--verbose" -> verbose = true
             "--version" -> {
-                println("web-model-bridge-kmp 1.2.0")
+                println("web-model-bridge-kmp 1.3.0")
                 return
             }
             "-h", "--help" -> {
@@ -209,13 +209,14 @@ private fun runScreenshotSession(
                 println("screenshot saved: ${target.absolutePath}")
             }
 
-            // Embedded-browser capture flow (the runtime download starts in
-            // the background; the UI shows progress + the manual fallback).
+            // Embedded-browser capture flow: shows the capture UI with the
+            // manual fallback (no Chromium download in screenshot runs).
+            System.setProperty("webmodel.capture.disable", "1")
             controller.startCapture("glm-web")
             driver.value = Screen.Providers // any screen; CaptureScreen takes over
-            // Give the first-run Chromium runtime download time to finish so
-            // the capture shows a live page.
-            delay(150_000)
+            // The capture UI shows its status + manual fallback (no runtime
+            // download in screenshot runs).
+            delay(6000)
             val img = robot.createScreenCapture(Rectangle(0, 0, 1150, 780))
             ImageIO.write(img, "png", File(outDir, "shot-capture.png"))
             println("screenshot saved: ${File(outDir, "shot-capture.png").absolutePath}")

@@ -28,6 +28,11 @@ actual fun EmbeddedBrowserView(session: CaptureSession, modifier: Modifier) {
     var browser by remember { mutableStateOf<KCEFBrowser?>(null) }
 
     LaunchedEffect(Unit) {
+        // Screenshot/CI runs set this to skip the runtime download entirely.
+        if (System.getProperty("webmodel.capture.disable") == "1") {
+            session.markFailed("Embedded browser disabled in this run — use manual paste")
+            return@LaunchedEffect
+        }
         var initError: String? = null
         withContext(Dispatchers.IO) {
             KCEF.init(

@@ -1,7 +1,9 @@
 package com.webmodel.bridge.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,27 +54,22 @@ fun ProvidersScreen(controller: BridgeController) {
 
     Column {
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
+                SectionHeader("Providers")
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    "${state.providers.count { it.isConfigured }} of ${state.providers.size} active",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Configure an upstream endpoint to activate a provider",
+                    "${state.providers.count { it.isConfigured }} active · " +
+                        "${state.providers.sumOf { it.accounts.size }} captured sessions",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AppStyle.TextMid,
                 )
             }
-            Button(onClick = { editing = ProviderConfig(id = "custom-new", name = "") }) {
-                Icon(AppIcons.Add, contentDescription = null)
-                Text("  Add provider")
-            }
+            GradientButton("Add provider", onClick = { editing = ProviderConfig(id = "custom-new", name = "") })
         }
+        Spacer(Modifier.height(10.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.providers, key = { it.id }) { provider ->
@@ -127,13 +124,9 @@ fun ProvidersScreen(controller: BridgeController) {
 
 @Composable
 private fun ProviderRow(provider: ProviderConfig, onEdit: () -> Unit, onAccounts: () -> Unit) {
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        onClick = onEdit,
-    ) {
+    GlassCard(contentPadding = PaddingValues(0.dp), modifier = Modifier.clickable { onEdit() }) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(provider.isConfigured)
+            GlowDot(if (provider.isConfigured) AppStyle.Success else AppStyle.TextDim, glowing = provider.isConfigured)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -141,23 +134,26 @@ private fun ProviderRow(provider: ProviderConfig, onEdit: () -> Unit, onAccounts
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    buildString {
-                        if (provider.accounts.isNotEmpty()) {
-                            append("${provider.accounts.count { it.isActive }} accounts · ")
-                        }
-                        if (provider.upstreamReady) {
-                            append("${provider.baseUrl} · ${provider.models.size} models")
-                        } else if (provider.accounts.isNotEmpty()) {
-                            append("${provider.accounts.size} captured session(s), no upstream")
-                        } else {
-                            append("not configured — tap to set an upstream endpoint")
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (provider.accounts.isNotEmpty()) {
+                        Pill("${provider.accounts.count { it.isActive }} accounts", AppStyle.Violet)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        buildString {
+                            if (provider.upstreamReady) {
+                                append("${provider.baseUrl} · ${provider.models.size} models")
+                            } else if (provider.accounts.isNotEmpty()) {
+                                append("${provider.accounts.size} captured session(s), no upstream")
+                            } else {
+                                append("not configured — tap to set an upstream endpoint")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = AppStyle.TextDim,
+                    )
+                }
             }
             run {
                 IconButton(onClick = onAccounts) {

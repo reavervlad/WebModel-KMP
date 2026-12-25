@@ -26,6 +26,8 @@ Real captures of the desktop dashboard (server running against a live upstream):
 | ![Settings](docs/screenshots/settings.png) | ![Capture](docs/screenshots/capture.png) |
 
 Reproduce them headlessly with `webmodel-bridge --shots <dir>` (Xvfb-friendly).
+v1.3.0 ships a full visual redesign: deep-space navy theme, indigo→cyan gradient
+accents, glass cards, glow status dots, gradient stat tiles and progress bars.
 
 
 ---

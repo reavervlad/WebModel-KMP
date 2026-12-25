@@ -59,7 +59,7 @@ fun CopyRow(label: String, value: String) {
                 value,
                 style = MaterialTheme.typography.bodyLarge,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary,
+                color = AppStyle.Cyan,
             )
         }
         androidx.compose.material3.TextButton(
@@ -101,7 +101,7 @@ fun EmptyHint(text: String) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = AppStyle.TextMid,
         )
     }
 }

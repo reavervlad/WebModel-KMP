@@ -7,18 +7,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.webmodel.bridge.app.BridgeController
@@ -27,8 +23,8 @@ import com.webmodel.bridge.core.nowEpochMs
 import kotlin.math.floor
 
 /**
- * Home screen: server control, API URLs (like the original dashboard),
- * quick stats and tool-connect instructions.
+ * Home screen: gradient server hero with controls, connect cards with
+ * copyable snippets and live stat tiles.
  */
 @Composable
 fun DashboardScreen(controller: BridgeController) {
@@ -42,118 +38,141 @@ fun DashboardScreen(controller: BridgeController) {
 
     val activeProviders = state.providers.count { it.isConfigured }
     val modelCount = state.providers.filter { it.isConfigured }.sumOf { it.models.size }
+    val accountCount = state.providers.sumOf { it.accounts.count { a -> a.isActive } }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        // ── Server control ──
-        SectionCard("Server") {
-            Text(
-                if (running) "The bridge is serving requests." else
-                    if (serverState is ServerUiState.Failed) (serverState as ServerUiState.Failed).message
-                    else "The bridge is stopped.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (running) {
-                    OutlinedButton(onClick = { controller.stopServer() }) { Text("Stop server") }
-                } else {
-                    Button(onClick = { controller.startServer() }) { Text("Start server") }
+        // ── Server hero ──
+        GlassCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (running) "Bridge is live" else "Bridge is offline",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AppStyle.TextHi,
+                    )
+                    Text(
+                        when {
+                            running -> "serving OpenAI + Anthropic traffic on $host:$port"
+                            serverState is ServerUiState.Failed -> (serverState as ServerUiState.Failed).message
+                            else -> "start the server to expose your models"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppStyle.TextMid,
+                    )
                 }
                 if (running) {
-                    Text(
-                        "uptime " + uptimeText((serverState as ServerUiState.Running).startedAtMs),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 10.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Pill("UP ${uptimeText((serverState as ServerUiState.Running).startedAtMs)}", AppStyle.Success, filled = true)
+                    Spacer(Modifier.padding(4.dp))
+                    GhostButton("Stop", onClick = { controller.stopServer() }, danger = true)
+                } else {
+                    GradientButton("Start server", onClick = { controller.startServer() })
                 }
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // ── API URLs ──
-        SectionCard("Connect your tools") {
+        // ── Stat tiles ──
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("$activeProviders/${state.providers.size}", "Providers", Modifier.weight(1f))
+            StatTile("$modelCount", "Models", Modifier.weight(1f))
+            StatTile("${summary.totalRequests}", "Requests", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(
+                if (summary.totalRequests == 0) "—" else "${(summary.successRate * 100).toInt()}%",
+                "Success",
+                Modifier.weight(1f),
+            )
+            StatTile("$accountCount", "Accounts", Modifier.weight(1f), accent = AppStyle.GradientViolet)
+            StatTile("$port", "Port", Modifier.weight(1f), accent = AppStyle.GradientViolet)
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ── Connect your tools ──
+        SectionHeader("Connect your tools")
+        Spacer(Modifier.height(8.dp))
+        GlassCard {
             CopyRow("OpenAI base URL (Cursor, OpenClaw, Open WebUI…)", "http://$host:$port/v1")
             CopyRow("Anthropic base URL (Claude Code)", "http://$host:$port")
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                "Claude Code:",
+                "Claude Code",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
+                color = AppStyle.TextHi,
             )
-            Text(
-                "export ANTHROPIC_BASE_URL=\"http://$host:$port\"\nexport ANTHROPIC_API_KEY=\"not-needed\"\nclaude",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.height(4.dp))
+            CodeBlock(
+                "export ANTHROPIC_BASE_URL=\"http://$host:$port\"\n" +
+                    "export ANTHROPIC_API_KEY=\"not-needed\"\nclaude",
             )
-
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
-                "OpenClaw (~/.openclaw/openclaw.json):",
+                "OpenClaw · ~/.openclaw/openclaw.json",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
+                color = AppStyle.TextHi,
             )
-            Text(
-                "\"providers\": { \"webmodel\": { \"baseUrl\": \"http://$host:$port/v1\", \"apiKey\": \"not-needed\", \"api\": \"openai-completions\" } }",
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.height(4.dp))
+            CodeBlock(
+                "\"providers\": { \"webmodel\": { \"baseUrl\": \"http://$host:$port/v1\", " +
+                    "\"apiKey\": \"not-needed\", \"api\": \"openai-completions\" } }",
             )
-
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 "Any OpenAI-compatible tool: set base URL to http://$host:$port/v1",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = AppStyle.TextMid,
             )
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
-        // ── Quick stats ──
-        SectionCard("Status") {
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                StatCell("Providers", "$activeProviders / ${state.providers.size}", Modifier.weight(1f))
-                StatCell("Models", "$modelCount", Modifier.weight(1f))
-                StatCell("Requests", "${summary.totalRequests}", Modifier.weight(1f))
-                StatCell(
-                    "Success",
-                    if (summary.totalRequests == 0) "—" else "${(summary.successRate * 100).toInt()}%",
-                    Modifier.weight(1f),
-                )
+        // ── Providers overview ──
+        SectionHeader("Providers")
+        Spacer(Modifier.height(8.dp))
+        GlassCard {
+            state.providers.forEach { provider ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    GlowDot(if (provider.isConfigured) AppStyle.Success else AppStyle.TextDim, glowing = provider.isConfigured)
+                    Spacer(Modifier.padding(6.dp))
+                    Text(
+                        provider.name.ifEmpty { provider.id },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AppStyle.TextHi,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (provider.accounts.isNotEmpty()) {
+                        Pill("${provider.accounts.count { it.isActive }} acc", AppStyle.Violet)
+                        Spacer(Modifier.padding(3.dp))
+                    }
+                    Pill("${provider.models.size} models", AppStyle.Cyan)
+                }
             }
         }
-
-        Spacer(Modifier.height(14.dp))
 
         if (activeProviders == 0) {
-            SectionCard("Get started") {
+            Spacer(Modifier.height(16.dp))
+            GlassCard {
                 Text(
-                    "No provider has an upstream configured yet. Open the Providers tab, " +
-                        "pick one of the 11 catalog providers (or add a custom one) and point it " +
-                        "to any OpenAI-compatible endpoint — an official API, Ollama, LM Studio, " +
+                    "No provider is active yet. Open the Providers tab, pick one of the " +
+                        "11 catalog providers (or add a custom one) and point it to any " +
+                        "OpenAI-compatible endpoint — an official API, Ollama, LM Studio, " +
                         "or another web-model-bridge instance.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AppStyle.TextMid,
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

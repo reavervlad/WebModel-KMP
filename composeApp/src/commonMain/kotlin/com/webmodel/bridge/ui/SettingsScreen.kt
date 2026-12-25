@@ -41,7 +41,9 @@ fun SettingsScreen(controller: BridgeController) {
     var token by remember(state.settings.authToken) { mutableStateOf(state.settings.authToken ?: "") }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        SectionCard("Server") {
+        SectionHeader("Server")
+        Spacer(Modifier.height(8.dp))
+        GlassCard {
             Row(Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = port,
@@ -116,37 +118,39 @@ fun SettingsScreen(controller: BridgeController) {
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
         // ── Doctor ──
-        SectionCard("Doctor") {
+        SectionHeader("Doctor")
+        Spacer(Modifier.height(8.dp))
+        GlassCard {
             Text(
                 "Environment checks, like web-model-bridge --doctor",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { doctor = controller.runDoctor() }) { Text("Run checks") }
+            GhostButton("Run checks") { doctor = controller.runDoctor() }
 
             doctor?.let { results ->
                 Spacer(Modifier.height(8.dp))
                 results.forEach { r ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-                        Text(
-                            when (r.status) {
-                                "ok" -> "✓"
-                                "warn" -> "⚠"
-                                else -> "✗"
+                        val ok = r.status == "ok"
+                        val warn = r.status == "warn"
+                        GlowDot(
+                            when {
+                                ok -> AppStyle.Success
+                                warn -> AppStyle.Warn
+                                else -> AppStyle.Error
                             },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (r.status == "ok") MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
-                            modifier = Modifier.width(22.dp),
+                            modifier = Modifier.width(24.dp),
                         )
                         Column {
                             Text(
                                 "${r.name}: ${r.message}",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = AppStyle.TextMid,
                             )
                             if (r.fix != null) {
                                 Text(
@@ -161,9 +165,11 @@ fun SettingsScreen(controller: BridgeController) {
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(18.dp))
 
-        SectionCard("About") {
+        SectionHeader("About")
+        Spacer(Modifier.height(8.dp))
+        GlassCard {
             Text(
                 "web-model-bridge (KMP) 1.2.0 — Kotlin Multiplatform port of the " +
                     "web-model-bridge project. MIT license.",

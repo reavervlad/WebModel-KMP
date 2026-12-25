@@ -68,12 +68,12 @@ fun AccountsDialog(
                 Spacer(Modifier.height(8.dp))
 
                 if (provider.accounts.isEmpty()) {
-                    OutlinedCard(Modifier.fillMaxWidth()) {
+                    GlassCard {
                         Text(
                             "No accounts yet. Capture a login with the embedded browser " +
                                 "or paste credentials manually.",
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp),
+                            color = AppStyle.TextMid,
                         )
                     }
                 } else {
@@ -84,10 +84,12 @@ fun AccountsDialog(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = onCapture, modifier = Modifier.fillMaxWidth()) {
-                    Icon(AppIcons.Globe, contentDescription = null)
-                    Text("  Capture login in embedded browser")
-                }
+                GradientButton(
+                    "Capture login in embedded browser",
+                    onClick = onCapture,
+                    modifier = Modifier.fillMaxWidth(),
+                    leading = { Icon(AppIcons.Globe, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White) },
+                )
                 TextButton(onClick = { manualOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Add manually (paste token / cookies)")
                 }
@@ -161,36 +163,48 @@ private fun AccountStrategy.label(): String = when (this) {
 
 @Composable
 private fun AccountRow(controller: BridgeController, providerId: String, account: WebAccount) {
-    OutlinedCard(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(account.isActive && account.status != AccountStatus.EXPIRED)
+    GlassCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlowDot(
+                when {
+                    account.status == AccountStatus.ACTIVE -> AppStyle.Success
+                    account.status == AccountStatus.EXPIRED -> AppStyle.Warn
+                    else -> AppStyle.TextDim
+                },
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     account.label.ifEmpty { account.id },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = AppStyle.TextHi,
                 )
-                Text(
-                    buildString {
-                        append(
-                            when (account.status) {
-                                AccountStatus.ACTIVE -> "active"
-                                AccountStatus.DISABLED -> "disabled"
-                                AccountStatus.EXPIRED -> "expired — re-capture the login"
-                                AccountStatus.ERROR -> "error: ${account.errorMessage.ifEmpty { "unknown" }}"
-                            },
-                        )
-                        append(" · ${account.requestCount} requests")
-                        append(" · ${account.cookies.size} cookies")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pill(
+                        when (account.status) {
+                            AccountStatus.ACTIVE -> "ACTIVE"
+                            AccountStatus.DISABLED -> "DISABLED"
+                            AccountStatus.EXPIRED -> "EXPIRED"
+                            AccountStatus.ERROR -> "ERROR"
+                        },
+                        when (account.status) {
+                            AccountStatus.ACTIVE -> AppStyle.Success
+                            AccountStatus.DISABLED -> AppStyle.TextDim
+                            AccountStatus.EXPIRED -> AppStyle.Warn
+                            AccountStatus.ERROR -> AppStyle.Error
+                        },
+                        filled = true,
+                        dot = false,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${account.requestCount} requests · ${account.cookies.size} cookies",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = AppStyle.TextDim,
+                    )
+                }
             }
             IconButton(
                 onClick = {
