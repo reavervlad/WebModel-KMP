@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bridge glyph: arch + deck + supports, kept inside the adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- deck -->
+    <path
+        android:pathData="M26,58 L82,58"
+        android:strokeColor="#7FD1C8"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+
+    <!-- arch -->
+    <path
+        android:pathData="M28,58 C38,32 70,32 80,58"
+        android:strokeColor="#7FD1C8"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+
+    <!-- supports -->
+    <path
+        android:pathData="M34,58 L34,72 M74,58 L74,72"
+        android:strokeColor="#4E9AF1"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+
+    <!-- water -->
+    <path
+        android:pathData="M26,78 L46,78 M62,78 L82,78"
+        android:strokeColor="#4E9AF1"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+</vector>
