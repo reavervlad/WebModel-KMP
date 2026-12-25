@@ -1,5 +1,6 @@
 package com.webmodel.bridge.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,15 +39,26 @@ enum class Screen(val label: String, val icon: ImageVector) {
 /**
  * Dashboard shell: bottom navigation on phones, navigation rail on
  * tablets/desktop. Replaces the original web dashboard with a native UI.
+ *
+ * [screenDriver] lets automation (screenshot tool) drive navigation.
  */
 @Composable
-fun App(controller: BridgeController) {
+fun App(
+    controller: BridgeController,
+    initialScreen: Screen = Screen.Dashboard,
+    screenDriver: kotlinx.coroutines.flow.StateFlow<Screen>? = null,
+) {
     val serverState by controller.serverState.collectAsState()
 
-            WebModelTheme {
+    WebModelTheme {
         BoxWithConstraints {
             val wide = maxWidth > 840.dp
-            val selected = remember { mutableStateOf(Screen.Dashboard) }
+            val selected = remember { mutableStateOf(initialScreen) }
+
+            if (screenDriver != null) {
+                val driven by screenDriver.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(driven) { selected.value = driven }
+            }
 
             val screen = selected.value
             val content: @Composable () -> Unit = {
@@ -63,7 +75,11 @@ fun App(controller: BridgeController) {
             }
 
             if (wide) {
-                Row(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
                     NavigationRail {
                         Screen.entries.forEach { s ->
                             NavigationRailItem(
@@ -107,7 +123,8 @@ private fun Header(serverState: ServerUiState) {
             Text(
                 "WebModel Bridge",
                 style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = androidx.compose.ui.graphics.Color(0xFFE9F1FA),
             )
             Spacer(Modifier.width(10.dp))
             StatusDot(running)

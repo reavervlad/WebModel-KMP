@@ -75,8 +75,8 @@ android {
         applicationId = "com.webmodel.bridge"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     val keystorePropsFile = rootProject.file("composeApp/signing/keystore.properties")
@@ -134,7 +134,7 @@ compose.desktop {
             targetFormats(TargetFormat.Deb)
 
             packageName = "webmodel-bridge"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             description = "Kotlin Multiplatform bridge exposing AI models through OpenAI- and Anthropic-compatible APIs"
             vendor = "WebModel"
             copyright = "© 2026 WebModel-KMP contributors. MIT license."

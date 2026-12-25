@@ -110,7 +110,8 @@ fun MetricsScreen(controller: BridgeController) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        "${m.provider}/${m.model}",
+                        // m.model is already the fully-qualified "provider/model" id
+                        m.model,
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.weight(1.4f),

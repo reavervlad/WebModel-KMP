@@ -13,6 +13,21 @@ Your AI Tool            WebModel-KMP                Upstream
 
 [License: MIT](LICENSE) · [Kotlin](https://kotlinlang.org/) · [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/)
 
+## Screenshots
+
+Real captures of the desktop dashboard (server running against a live upstream):
+
+| Dashboard | Providers |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Providers](docs/screenshots/providers.png) |
+| **Models** | **Metrics** |
+| ![Models](docs/screenshots/models.png) | ![Metrics](docs/screenshots/metrics.png) |
+| **Settings + Doctor** | |
+| ![Settings](docs/screenshots/settings.png) | |
+
+Reproduce them headlessly with `webmodel-bridge --shots <dir>` (Xvfb-friendly).
+
+
 ---
 
 ## What is this?
@@ -67,7 +82,7 @@ A provider is "logged in" when it has an upstream configured. You can point any 
 ### Linux desktop
 
 ```bash
-sudo dpkg -i webmodel-bridge_1.0.0-1_amd64.deb
+sudo dpkg -i webmodel-bridge_1.1.0-1_amd64.deb
 webmodel-bridge                  # opens the dashboard GUI and starts the server
 webmodel-bridge --server-only    # headless mode
 webmodel-bridge --doctor         # environment checks
@@ -98,7 +113,7 @@ claude
         "apiKey": "not-needed",
         "api": "openai-completions",
         "models": [
-          { "id": "deepseek-web/deepseek-v4", "name": "DeepSeek V4", "contextWindow": 128000, "maxTokens": 8192 }
+          { "id": "deepseek-web/deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash", "contextWindow": 128000, "maxTokens": 8192 }
         ]
       }
     }
@@ -112,22 +127,32 @@ claude
 
 | Model ID | Name | Context | Platform |
 | --- | --- | --- | --- |
-| `claude-web/claude-sonnet-4-6` | Claude Sonnet 4.6 | 1M | claude.ai |
-| `claude-web/claude-haiku-4-5` | Claude Haiku 4.5 | 200K | claude.ai |
-| `chatgpt-web/gpt-5.3` | GPT-5.3 | 128K | chatgpt.com |
-| `chatgpt-web/gpt-5.4-mini` | GPT-5.4 Mini | 128K | chatgpt.com |
+| `claude-web/claude-opus-5-6` | Claude Opus 5.6 | 400K | claude.ai |
+| `claude-web/claude-sonnet-5-6` | Claude Sonnet 5.6 | 1M | claude.ai |
+| `claude-web/claude-haiku-5-5` | Claude Haiku 5.5 | 200K | claude.ai |
+| `chatgpt-web/gpt-5.6-sol` | GPT-5.6 Sol | 400K | chatgpt.com |
+| `chatgpt-web/gpt-5.6-terra` | GPT-5.6 Terra | 400K | chatgpt.com |
+| `deepseek-web/deepseek-v4.1-flash` | DeepSeek V4.1 Flash | 128K | chat.deepseek.com |
+| `deepseek-web/deepseek-v4-pro` | DeepSeek V4 Pro | 128K | chat.deepseek.com |
 | `deepseek-web/deepseek-v4` | DeepSeek V4 | 128K | chat.deepseek.com |
-| `deepseek-web/deepseek-v4-reasoner` | DeepSeek V4 Reasoner | 128K | chat.deepseek.com |
-| `kimi-web/kimi-k2.5` | Kimi K2.5 | 256K | kimi.moonshot.cn |
-| `qwen-web/qwen-3.5-plus` | Qwen 3.5 Plus | 262K | chat.qwen.ai |
-| `qwen-web/qwq` | QwQ | 32K | chat.qwen.ai |
-| `glm-web/glm-5` | GLM-5 | 128K | chatglm.cn |
-| `grok-web/grok-3` | Grok 3 | 128K | grok.com |
-| `gemini-web/gemini-3-flash` | Gemini 3 Flash | 1M | gemini.google.com |
-| `gemini-web/gemini-2.5-pro` | Gemini 2.5 Pro | 1M | gemini.google.com |
-| `perplexity-web/perplexity-default` | Perplexity | 128K | perplexity.ai |
+| `kimi-web/kimi-k3.2-flash` | Kimi K3.2 Flash | 1M | kimi.com |
+| `kimi-web/kimi-k3` | Kimi K3 | 1M | kimi.com |
+| `qwen-web/qwen4-max` | Qwen4 Max | 262K | chat.qwen.ai |
+| `qwen-web/qwen4-35b-a3b` | Qwen4 35B A3B | 262K | chat.qwen.ai |
+| `glm-web/glm-5.4` | GLM-5.4 | 128K | chatglm.cn |
+| `glm-web/glm-5.3-flash` | GLM-5.3 Flash | 128K | chatglm.cn |
+| `grok-web/grok-4.7` | Grok 4.7 | 128K | grok.com |
+| `grok-web/grok-4.3` | Grok 4.3 | 128K | grok.com |
+| `gemini-web/gemini-4` | Gemini 4 | 1M | gemini.google.com |
+| `gemini-web/gemini-3.1-pro` | Gemini 3.1 Pro | 1M | gemini.google.com |
+| `perplexity-web/sonar-pro` | Sonar Pro | 1M | perplexity.ai |
+| `perplexity-web/sonar` | Sonar | 1M | perplexity.ai |
 | `doubao-web/doubao-seed-2.0-pro` | Doubao Seed 2.0 Pro | 256K | doubao.com |
-| `xiaomimo-web/mimo-v2-pro` | MiMo V2 Pro | 1M | xiaomimo.com |
+| `doubao-web/doubao-seed-2.0-lite` | Doubao Seed 2.0 Lite | 256K | doubao.com |
+| `xiaomimo-web/mimo-v2.6-pro` | MiMo V2.6 Pro | 128K | xiaomimo.com |
+| `xiaomimo-web/mimo-v2.6-flash` | MiMo V2.6 Flash | 128K | xiaomimo.com |
+
+Lineup refreshed December 2026 (Opus/Sonnet 5.6 · GPT-5.6 Sol/Terra · DeepSeek V4.1-Flash · Kimi K3/K3.2-Flash · Qwen4 · GLM-5.4 · Grok 4.7 · Gemini 4/3.1 Pro · Sonar · Doubao Seed 2.0 · MiMo V2.6). Context windows are the published maximums; verify with each platform if precision matters.
 
 Each catalog entry needs an upstream configured in the app before it serves requests.
 

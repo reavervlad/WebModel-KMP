@@ -2,12 +2,24 @@ package com.webmodel.bridge
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.webmodel.bridge.app.BridgeController
 import com.webmodel.bridge.app.DoctorResult
+import com.webmodel.bridge.app.ServerUiState
 import com.webmodel.bridge.ui.App
+import com.webmodel.bridge.ui.Screen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.awt.Rectangle
+import java.awt.Robot
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.imageio.ImageIO
 
 /**
  * Desktop entry point. Mirrors the original web-model-bridge CLI:
@@ -15,6 +27,7 @@ import kotlinx.coroutines.runBlocking
  *   webmodel-bridge -p 8080 --host 0.0.0.0 --auth-token mysecret
  *   webmodel-bridge --doctor          run environment checks and exit
  *   webmodel-bridge --server-only     run headless without the GUI
+ *   webmodel-bridge --shots <dir>     capture dashboard screenshots (docs/CI)
  */
 fun main(args: Array<String>) {
     var port: Int? = null
@@ -23,6 +36,7 @@ fun main(args: Array<String>) {
     var serverOnly = false
     var doctor = false
     var verbose = false
+    var shotsDir: String? = null
 
     var i = 0
     while (i < args.size) {
@@ -32,9 +46,10 @@ fun main(args: Array<String>) {
             "--auth-token" -> authToken = args.getOrNull(++i)
             "--server-only", "--no-gui" -> serverOnly = true
             "--doctor" -> doctor = true
+            "--shots" -> shotsDir = args.getOrNull(++i)
             "-v", "--verbose" -> verbose = true
             "--version" -> {
-                println("web-model-bridge-kmp 1.0.0")
+                println("web-model-bridge-kmp 1.1.0")
                 return
             }
             "-h", "--help" -> {
@@ -54,6 +69,11 @@ fun main(args: Array<String>) {
 
     if (doctor) {
         printDoctor(controller.runDoctor())
+        return
+    }
+
+    if (shotsDir != null) {
+        runScreenshotSession(controller, shotsDir!!, port, host)
         return
     }
 
@@ -114,6 +134,115 @@ fun main(args: Array<String>) {
     }
 }
 
+/**
+ * Screenshot session for docs/CI: opens the real dashboard, generates real
+ * traffic through the running server, then captures each screen with
+ * java.awt.Robot (run under Xvfb or any X display).
+ */
+private fun runScreenshotSession(
+    controller: BridgeController,
+    dir: String,
+    port: Int?,
+    host: String?,
+) {
+    val outDir = File(dir).apply { mkdirs() }
+    val driver = MutableStateFlow(Screen.Dashboard)
+
+    application {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            controller.startServer(preferredPort = port, hostOverride = host)
+
+            // Wait for the server, then push real requests through the full
+            // stack so the Metrics screen shows genuine recorded data.
+            var bound: ServerUiState.Running? = null
+            repeat(100) {
+                val s = controller.serverState.value
+                if (s is ServerUiState.Running) {
+                    bound = s
+                } else {
+                    delay(200)
+                }
+            }
+            val running = bound
+            if (running != null) {
+                fireRealTraffic(running.host, running.port)
+            }
+
+            val robot = Robot()
+            val shots = listOf(
+                "dashboard" to Screen.Dashboard,
+                "providers" to Screen.Providers,
+                "models" to Screen.Models,
+                "metrics" to Screen.Metrics,
+                "settings" to Screen.Settings,
+            )
+            delay(1500) // initial render settle
+            for ((name, screen) in shots) {
+                driver.value = screen
+                delay(1600) // let the screen settle before capture
+                val img = robot.createScreenCapture(Rectangle(0, 0, 1150, 780))
+                val target = File(outDir, "shot-$name.png")
+                ImageIO.write(img, "png", target)
+                println("screenshot saved: ${target.absolutePath}")
+            }
+            kotlin.system.exitProcess(0)
+        }
+
+        Window(
+            onCloseRequest = { kotlin.system.exitProcess(0) },
+            title = "WebModel Bridge",
+            // Undecorated: no WM runs under Xvfb, so title-bar insets would
+            // leave an unpainted strip showing the root-window stipple.
+            undecorated = true,
+            state = rememberWindowState(width = 1150.dp, height = 780.dp, position = WindowPosition(0.dp, 0.dp)),
+        ) {
+            App(controller, screenDriver = driver)
+        }
+    }
+}
+
+/** Real end-to-end requests through the bridge (records genuine metrics). */
+private suspend fun fireRealTraffic(host: String, port: Int) {
+    val calls = listOf(
+        """{"model":"deepseek-web/deepseek-v4.1-flash","messages":[{"role":"user","content":"Resume the bridge architecture in one line"}]}""",
+        """{"model":"deepseek-web/deepseek-v4.1-flash","messages":[{"role":"user","content":"Which providers are active?"}]}""",
+        """{"model":"glm-web/glm-5.4","messages":[{"role":"user","content":"Write a haiku about bridges"}]}""",
+        """{"model":"glm-web/glm-5.4","messages":[{"role":"user","content":"Explain OpenAI-compatible APIs"}],"stream":true}""",
+        """{"model":"deepseek-web/deepseek-v4.1-flash","messages":[{"role":"user","content":"List today's models"}],"stream":true}""",
+    )
+    val anthropicCall =
+        """{"model":"deepseek-web/deepseek-v4.1-flash","max_tokens":128,"messages":[{"role":"user","content":"Say hi in three words"}],"stream":true}"""
+
+    val paths = listOf("/v1/chat/completions", "/v1/chat/completions", "/v1/chat/completions", "/v1/chat/completions", "/v1/chat/completions")
+
+    calls.forEachIndexed { idx, body ->
+        runCatching {
+            val conn = URL("http://$host:$port${paths[idx]}").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.encodeToByteArray()) }
+            conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+        }
+        delay(150)
+    }
+    runCatching {
+        val conn = URL("http://$host:$port/v1/messages").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 30_000
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write(anthropicCall.encodeToByteArray()) }
+        conn.inputStream.bufferedReader().readText()
+        conn.disconnect()
+    }
+    delay(300)
+}
+
 private fun printUsage() {
     println(
         """
@@ -127,6 +256,7 @@ private fun printUsage() {
           --auth-token <token>     require Bearer token for API access
           --server-only            run headless without the GUI
           --doctor                 run environment checks and exit
+          --shots <dir>            capture dashboard screenshots and exit
           -v, --verbose            verbose logging
           --version                print version
           -h, --help               show this help

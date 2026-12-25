@@ -165,7 +165,7 @@ fun SettingsScreen(controller: BridgeController) {
 
         SectionCard("About") {
             Text(
-                "web-model-bridge (KMP) 1.0.0 — Kotlin Multiplatform port of the " +
+                "web-model-bridge (KMP) 1.1.0 — Kotlin Multiplatform port of the " +
                     "web-model-bridge project. MIT license.",
                 style = MaterialTheme.typography.bodyMedium,
             )
