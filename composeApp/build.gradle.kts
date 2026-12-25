@@ -68,12 +68,13 @@ kotlin {
 
 android {
     namespace = "com.webmodel.bridge"
-    compileSdk = 36
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.webmodel.bridge"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
     }
