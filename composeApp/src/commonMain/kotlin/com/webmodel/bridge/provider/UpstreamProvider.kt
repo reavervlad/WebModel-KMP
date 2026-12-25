@@ -1,0 +1,175 @@
+package com.webmodel.bridge.provider
+
+import com.webmodel.bridge.core.BridgeError
+import com.webmodel.bridge.core.ChatMessage
+import com.webmodel.bridge.core.ChatRequest
+import com.webmodel.bridge.core.ModelInfo
+import com.webmodel.bridge.core.ProviderInfo
+import com.webmodel.bridge.core.StreamEvent
+import com.webmodel.bridge.core.buildWebPrompt
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+/**
+ * Provider that forwards chats to any OpenAI-compatible upstream endpoint
+ * (https://api.openai.com/v1, DeepSeek, GLM, Groq, OpenRouter, Ollama,
+ * LM Studio, or another web-model-bridge instance).
+ *
+ * This is the KMP replacement for the original Playwright/browser providers:
+ * mobile platforms cannot run Chrome CDP sessions, so upstream endpoints
+ * replace browser logins. Model ids are remapped via [ProviderConfig.models].
+ */
+class UpstreamProvider(
+    val config: ProviderConfig,
+    private val http: UpstreamHttpClient,
+    private val simplifyPrompts: Boolean = false,
+) : BridgeProvider {
+
+    override val info: ProviderInfo = ProviderInfo(
+        id = config.id,
+        name = config.name,
+        website = config.website,
+        loginUrl = config.baseUrl,
+        needsBrowser = false,
+    )
+
+    override suspend fun isAuthenticated(): Boolean = config.isConfigured
+
+    override suspend fun models(): List<ModelInfo> = config.models.map {
+        ModelInfo(
+            id = it.id,
+            name = it.name.ifEmpty { it.id },
+            contextWindow = it.contextWindow,
+            maxOutput = it.maxOutput,
+        )
+    }
+
+    override fun chat(req: ChatRequest): Flow<StreamEvent> = flow {
+        if (!config.isConfigured) {
+            emit(
+                StreamEvent.Error(
+                    "${config.id} not configured. Open the app dashboard to configure its upstream.",
+                    "auth_required",
+                ),
+            )
+            return@flow
+        }
+
+        val upstreamModel = config.models.firstOrNull { it.id == req.model }?.upstreamId ?: req.model
+        val url = config.baseUrl.trimEnd('/') + "/chat/completions"
+
+        val messages: List<ChatMessage> = if (simplifyPrompts) {
+            // Collapse to a single clean prompt for web-style upstreams.
+            listOf(
+                ChatMessage(
+                    role = "user",
+                    content = buildWebPrompt(req.messages).ifEmpty { req.messages.lastOrNull()?.content ?: "" },
+                ),
+            )
+        } else {
+            req.messages
+        }
+
+        val payload = buildJsonObject {
+            put("model", upstreamModel)
+            put("messages", buildJsonArray {
+                messages.forEach { m ->
+                    add(
+                        buildJsonObject {
+                            put("role", m.role)
+                            put("content", m.content)
+                        },
+                    )
+                }
+            })
+            put("stream", req.stream)
+        }
+
+        val headers = buildMap {
+            put("Content-Type", "application/json")
+            put("Accept", if (req.stream) "text/event-stream" else "application/json")
+            put("User-Agent", "webmodel-kmp/1.0")
+            if (config.apiKey.isNotBlank()) {
+                put("Authorization", "Bearer ${config.apiKey}")
+            }
+        }
+
+        try {
+            if (req.stream) {
+                var done = false
+                http.sseLines(url, headers, payload.toString()).collect { line ->
+                    if (!line.startsWith("data:")) return@collect
+                    val data = line.removePrefix("data:").trim()
+                    if (data == "[DONE]") return@collect
+                    val json = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@collect
+
+                    val choice = json["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                    if (choice == null) {
+                        // Some upstreams surface top-level errors inside streams.
+                        json["error"]?.let { err ->
+                            emit(StreamEvent.Error(errorText(err), "upstream_error"))
+                            done = true
+                        }
+                        return@collect
+                    }
+
+                    choice["delta"]?.jsonObject?.get("content")?.jsonPrimitive?.content?.let { delta ->
+                        if (delta.isNotEmpty()) emit(StreamEvent.TextDelta(delta))
+                    }
+                    choice["finish_reason"]?.jsonPrimitive?.content?.let { reason ->
+                        if (reason.isNotBlank() && !done) {
+                            emit(StreamEvent.Done(finishReason(reason)))
+                            done = true
+                        }
+                    }
+                }
+                if (!done) emit(StreamEvent.Done("stop"))
+            } else {
+                val res = http.postJson(url, headers, payload.toString())
+                if (res.status !in 200..299) {
+                    emit(
+                        StreamEvent.Error(
+                            "HTTP ${res.status}: ${res.body.take(300)}",
+                            if (res.status == 429) "upstream_rate_limit" else "upstream_error",
+                        ),
+                    )
+                    return@flow
+                }
+                val json = runCatching { Json.parseToJsonElement(res.body).jsonObject }
+                    .getOrElse {
+                        emit(StreamEvent.Error("Invalid upstream JSON: ${it.message}"))
+                        return@flow
+                    }
+                val message = json["choices"]?.jsonArray?.firstOrNull()?.jsonObject?.get("message")?.jsonObject
+                val content = message?.get("content")?.jsonPrimitive?.content
+                if (!content.isNullOrEmpty()) emit(StreamEvent.TextDelta(content))
+                emit(StreamEvent.Done("stop"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emit(StreamEvent.Error(e.message ?: "upstream error", "upstream_error"))
+        }
+    }
+
+    private fun finishReason(reason: String): String = when (reason) {
+        "tool_calls", "function_call" -> "tool_use"
+        "length" -> "length"
+        else -> "stop"
+    }
+
+    private fun errorText(el: JsonElement): String = when (el) {
+        is JsonObject -> (el["message"] as? JsonPrimitive)?.content ?: el.toString()
+        else -> el.toString()
+    }
+}
