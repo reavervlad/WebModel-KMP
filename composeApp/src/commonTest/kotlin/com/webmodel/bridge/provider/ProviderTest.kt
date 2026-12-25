@@ -62,6 +62,7 @@ class ProviderRegistryTest {
         assertFailsWith<com.webmodel.bridge.core.BridgeError.InvalidModel> {
             registry.resolve("nonexistent")
         }
+        Unit
     }
 
     @Test

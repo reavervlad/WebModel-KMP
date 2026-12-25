@@ -8,12 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -34,11 +28,11 @@ import com.webmodel.bridge.app.BridgeController
 import com.webmodel.bridge.app.ServerUiState
 
 enum class Screen(val label: String, val icon: ImageVector) {
-    Dashboard("Dashboard", Icons.Default.Home),
-    Providers("Providers", Icons.Default.List),
-    Models("Models", Icons.Default.Star),
-    Metrics("Metrics", Icons.Default.DateRange),
-    Settings("Settings", Icons.Default.Settings),
+    Dashboard("Dashboard", AppIcons.Bridge),
+    Providers("Providers", AppIcons.List),
+    Models("Models", AppIcons.Star),
+    Metrics("Metrics", AppIcons.Chart),
+    Settings("Settings", AppIcons.Sliders),
 }
 
 /**

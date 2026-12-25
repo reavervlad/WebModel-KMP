@@ -1,5 +1,9 @@
 package com.webmodel.bridge.core
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -59,21 +63,23 @@ class WebPromptTest {
 class ProviderQueueTest {
 
     @Test
-    fun serializesPerProvider() = kotlinx.coroutines.runBlocking {
+    fun serializesPerProvider() = runBlocking {
         val queue = ProviderQueue()
         val order = mutableListOf<Int>()
 
-        val first = kotlinx.coroutines.async {
-            queue.enqueue("p1") {
-                kotlinx.coroutines.delay(50)
-                order += 1
+        coroutineScope {
+            val first = async {
+                queue.enqueue("p1") {
+                    delay(50)
+                    order += 1
+                }
             }
+            val second = async {
+                queue.enqueue("p1") { order += 2 }
+            }
+            first.await()
+            second.await()
         }
-        val second = kotlinx.coroutines.async {
-            queue.enqueue("p1") { order += 2 }
-        }
-        first.await()
-        second.await()
 
         assertEquals(listOf(1, 2), order)
         assertTrue(queue.pendingCount >= 1)

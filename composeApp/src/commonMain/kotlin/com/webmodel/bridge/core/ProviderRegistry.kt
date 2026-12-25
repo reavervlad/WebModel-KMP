@@ -1,8 +1,6 @@
 package com.webmodel.bridge.core
 
 import com.webmodel.bridge.provider.BridgeProvider
-import kotlin.concurrent.SynchronizedObject
-import kotlin.concurrent.synchronized
 
 /** Status of a provider as shown on the dashboard / /webmodel/providers. */
 data class ProviderStatus(
@@ -26,25 +24,25 @@ data class ResolvedModel(
 class ProviderRegistry {
 
     private val providers = LinkedHashMap<String, BridgeProvider>()
-    private val lock = SynchronizedObject()
+    private val lock = SyncLock()
 
     fun register(provider: BridgeProvider) {
-        synchronized(lock) { providers[provider.info.id] = provider }
+        lock.withLock { providers[provider.info.id] = provider }
     }
 
     fun unregister(providerId: String) {
-        synchronized(lock) { providers.remove(providerId) }
+        lock.withLock { providers.remove(providerId) }
     }
 
     /** Swap the full provider set atomically (used when config changes). */
     fun replaceAll(newProviders: List<BridgeProvider>) {
-        synchronized(lock) {
+        lock.withLock {
             providers.clear()
             newProviders.forEach { providers[it.info.id] = it }
         }
     }
 
-    fun all(): List<BridgeProvider> = synchronized(lock) { providers.values.toList() }
+    fun all(): List<BridgeProvider> = lock.withLock { providers.values.toList() }
 
     /**
      * Resolve "provider/model" (explicit) or "model" (fuzzy search across
@@ -56,7 +54,7 @@ class ProviderRegistry {
         if (slashIndex > 0 && slashIndex < modelId.length - 1) {
             val providerId = modelId.substring(0, slashIndex)
             val model = modelId.substring(slashIndex + 1)
-            val provider = synchronized(lock) { providers[providerId] }
+            val provider = lock.withLock { providers[providerId] }
             if (provider != null) {
                 return ResolvedModel(provider, model, providerId)
             }
@@ -105,5 +103,5 @@ class ProviderRegistry {
             )
         }
 
-    fun getProvider(id: String): BridgeProvider? = synchronized(lock) { providers[id] }
+    fun getProvider(id: String): BridgeProvider? = lock.withLock { providers[id] }
 }

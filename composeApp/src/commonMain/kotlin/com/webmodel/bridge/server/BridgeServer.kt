@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -60,6 +61,9 @@ class BridgeServer(
     fun interface ManagementHooks {
         suspend fun onLogin(providerId: String): ManagementResult
     }
+
+    /** Optional logout hook (disables the provider). Set by the controller. */
+    var onLogout: ((providerId: String) -> Unit)? = null
 
     private val startedAtMs: Long = nowEpochMs()
 
@@ -268,7 +272,7 @@ class BridgeServer(
                 404,
                 """{"error":"Unknown provider","message":"Provider \"$providerId\" not found."}""",
             )
-        hooks?.onLogout(providerId)
+        onLogout?.invoke(providerId)
         val res = buildJsonObject {
             put("status", "logged_out")
             put("providerId", providerId)

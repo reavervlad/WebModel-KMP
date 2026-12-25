@@ -118,6 +118,7 @@ class BridgeController(
                     settingsProvider = { _state.value.settings },
                     hooks = this@BridgeController,
                 )
+                server.onLogout = { providerId -> onLogout(providerId) }
 
                 val newEngine = createHttpServerEngine()
                 newEngine.start(wantedHost, port, server)

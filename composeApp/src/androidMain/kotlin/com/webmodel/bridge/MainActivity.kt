@@ -3,8 +3,8 @@ package com.webmodel.bridge
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import com.webmodel.bridge.app.AndroidPlatform
 import com.webmodel.bridge.app.BridgeController
+import com.webmodel.bridge.store.AndroidContextHolder
 import com.webmodel.bridge.ui.App
 
 class MainActivity : ComponentActivity() {
@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AndroidPlatform.init(this)
+        AndroidContextHolder.init(this)
         controller = BridgeController()
 
         if (controller.state.value.settings.autoStart) {

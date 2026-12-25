@@ -24,7 +24,7 @@ class OpenAiFormatterTest {
         val delta = choice["delta"]!!.jsonObject
         assertEquals("assistant", delta["role"]!!.jsonPrimitive.content)
         assertEquals("Hel", delta["content"]!!.jsonPrimitive.content)
-        assertEquals(null, choice["finish_reason"]?.jsonPrimitive?.content?.let { it })
+        assertTrue(choice["finish_reason"] is kotlinx.serialization.json.JsonNull)
     }
 
     @Test

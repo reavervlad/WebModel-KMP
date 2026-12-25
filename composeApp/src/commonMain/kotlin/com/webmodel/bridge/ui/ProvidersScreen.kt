@@ -12,10 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -72,7 +68,7 @@ fun ProvidersScreen(controller: BridgeController) {
                 )
             }
             Button(onClick = { editing = ProviderConfig(id = "custom-new", name = "") }) {
-                Icon(Icons.Default.Add, contentDescription = null)
+                Icon(AppIcons.Add, contentDescription = null)
                 Text("  Add provider")
             }
         }
@@ -140,7 +136,7 @@ private fun ProviderRow(provider: ProviderConfig, onEdit: () -> Unit) {
                 )
             }
             Icon(
-                Icons.Default.Edit,
+                AppIcons.Edit,
                 contentDescription = "Configure ${provider.name}",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -253,7 +249,7 @@ private fun ProviderEditorDialog(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(onClick = { models = models.filterIndexed { i, _ -> i != index } }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Remove model")
+                            Icon(AppIcons.Delete, contentDescription = "Remove model")
                         }
                     }
                 }

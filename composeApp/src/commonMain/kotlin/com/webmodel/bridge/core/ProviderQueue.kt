@@ -2,8 +2,6 @@ package com.webmodel.bridge.core
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.concurrent.SynchronizedObject
-import kotlin.concurrent.synchronized
 
 /**
  * Serializes requests per provider, ported from web-model-bridge `src/core/queue.ts`.
@@ -13,12 +11,12 @@ import kotlin.concurrent.synchronized
 class ProviderQueue {
 
     private val locks = mutableMapOf<String, Mutex>()
-    private val mapLock = SynchronizedObject()
+    private val mapLock = SyncLock()
 
     suspend fun <T> enqueue(providerId: String, block: suspend () -> T): T {
-        val mutex = synchronized(mapLock) { locks.getOrPut(providerId) { Mutex() } }
+        val mutex = mapLock.withLock { locks.getOrPut(providerId) { Mutex() } }
         return mutex.withLock { block() }
     }
 
-    val pendingCount: Int get() = synchronized(mapLock) { locks.size }
+    val pendingCount: Int get() = mapLock.withLock { locks.size }
 }
