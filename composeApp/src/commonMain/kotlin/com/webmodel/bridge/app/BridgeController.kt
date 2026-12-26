@@ -12,6 +12,7 @@ import com.webmodel.bridge.provider.AccountStatus
 import com.webmodel.bridge.provider.AccountStrategy
 import com.webmodel.bridge.provider.ProviderConfig
 import com.webmodel.bridge.provider.UpstreamProvider
+import com.webmodel.bridge.provider.VeniceProvider
 import com.webmodel.bridge.provider.WebAccount
 import com.webmodel.bridge.server.BridgeServer
 import com.webmodel.bridge.server.HttpServerEngine
@@ -279,19 +280,50 @@ class BridgeController(
         val simplify = _state.value.settings.simplifyPrompts
         registry.replaceAll(
             _state.value.providers.map { cfg ->
-                UpstreamProvider(
-                    cfg,
-                    upstreamHttp,
-                    simplify,
-                    accountManager = accountManager,
-                    onAccountExpired = { providerId, accountId ->
-                        // Session rejected upstream: mark the account expired so
-                        // the scheduler stops picking it (persisted).
-                        setAccountStatus(providerId, accountId, AccountStatus.EXPIRED)
-                    },
-                )
+                if (VeniceProvider.isVeniceConfig(cfg)) {
+                    // Venice needs its own protocol adapter (Venice NDJSON +
+                    // Clerk JWT refresh); everything else stays upstream.
+                    VeniceProvider(
+                        cfg,
+                        upstreamHttp,
+                        accountManager = accountManager,
+                        onAccountExpired = { providerId, accountId ->
+                            // Session rejected upstream: mark the account expired so
+                            // the scheduler stops picking it (persisted).
+                            setAccountStatus(providerId, accountId, AccountStatus.EXPIRED)
+                        },
+                        onJwtRefreshed = { providerId, accountId, jwt ->
+                            // Clerk JWTs rotate every ~60 s: persist the fresh
+                            // token so restarts don't start from a dead session.
+                            persistVeniceJwt(providerId, accountId, jwt)
+                        },
+                    )
+                } else {
+                    UpstreamProvider(
+                        cfg,
+                        upstreamHttp,
+                        simplify,
+                        accountManager = accountManager,
+                        onAccountExpired = { providerId, accountId ->
+                            // Session rejected upstream: mark the account expired so
+                            // the scheduler stops picking it (persisted).
+                            setAccountStatus(providerId, accountId, AccountStatus.EXPIRED)
+                        },
+                    )
+                }
             },
         )
+    }
+
+    /** Store a refreshed Venice Clerk JWT back into the account credentials. */
+    private fun persistVeniceJwt(providerId: String, accountId: String, jwt: String) {
+        updateProvider(providerId) { provider ->
+            provider.copy(
+                accounts = provider.accounts.map {
+                    if (it.id == accountId) it.copy(credentials = it.credentials + ("jwt" to jwt)) else it
+                },
+            )
+        }
     }
 
     // ── Accounts (multi-account web sessions) ────────────────────────────────

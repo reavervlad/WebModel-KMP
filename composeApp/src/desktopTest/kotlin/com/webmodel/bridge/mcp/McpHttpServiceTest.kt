@@ -100,7 +100,7 @@ class McpHttpServiceTest {
         val result = res["result"]!!.jsonObject
         assertEquals(false, result.containsKey("isError"))
         val text = result["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
-        assertTrue("webmodel-bridge v1.4.0" in text, text)
+        assertTrue("webmodel-bridge v1.5.0" in text, text)
         assertTrue("Bridge server:" in text, text)
         assertTrue("MCP server:" in text, text)
     }

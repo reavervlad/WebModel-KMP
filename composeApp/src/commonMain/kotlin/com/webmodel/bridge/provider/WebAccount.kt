@@ -244,6 +244,17 @@ object LoginCapturePlans {
             ),
             targetDomains = listOf(".doubao.com", "doubao.com"),
         ),
+        // Venice: the chat JWT is a ~60 s Clerk token fetched by the site's
+        // JS, not a plain cookie/localStorage key — capture the session
+        // cookies, then paste the JWT manually (DevTools → Authorization).
+        LoginCapturePlan(
+            providerId = "venice-web",
+            loginUrl = "https://venice.ai",
+            sources = listOf(
+                TokenSource(TokenSourceKind.COOKIE, "__Secure-next-auth.session-token"),
+            ),
+            targetDomains = listOf(".venice.ai", "venice.ai"),
+        ),
     ).associateBy { it.providerId }
 
     fun forProvider(providerId: String): LoginCapturePlan? = plans[providerId]

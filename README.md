@@ -39,7 +39,7 @@ A standalone app that runs a local HTTP server **on your device** and lets any A
 - **OpenAI** — `POST /v1/chat/completions`, `GET /v1/models` (streaming SSE + non-streaming)
 - **Anthropic** — `POST /v1/messages` (streaming SSE + non-streaming)
 
-It is a faithful Kotlin Multiplatform port of the original **web-model-bridge** TypeScript project: same API surface, same response shapes, same error taxonomy, same provider catalog (11 platforms / 16 models), same dashboard concepts — now native on Android and Linux with a shared Compose UI.
+It is a faithful Kotlin Multiplatform port of the original **web-model-bridge** TypeScript project: same API surface, same response shapes, same error taxonomy, same provider catalog (12 platforms / 28 models), same dashboard concepts — now native on Android and Linux with a shared Compose UI.
 
 ### What changed vs. the original
 
@@ -53,13 +53,14 @@ The original drives real Chrome sessions through Playwright/CDP to reuse your we
 | API formats | OpenAI + Anthropic | OpenAI + Anthropic (identical shapes) |
 | Core modules | Registry, Router, Queue, Metrics | Ported 1:1 (and actually wired in) |
 
-A provider is "logged in" when it has an upstream configured. You can point any of the 11 catalog providers at an official API (OpenAI, DeepSeek, GLM, Groq, OpenRouter…), a local server (Ollama, LM Studio), or another running web-model-bridge instance — model ids are remapped, so `deepseek-web/deepseek-v4` can be served by whatever upstream you choose.
+A provider is "logged in" when it has an upstream configured. You can point any of the 11 upstream catalog providers at an official API (OpenAI, DeepSeek, GLM, Groq, OpenRouter…), a local server (Ollama, LM Studio), or another running web-model-bridge instance — model ids are remapped, so `deepseek-web/deepseek-v4` can be served by whatever upstream you choose. **Venice AI Web** is the exception: it speaks Venice's own web protocol directly (see [Venice AI sessions](#venice-ai-sessions-auto-refreshed-clerk-jwts)).
 
 ## Features
 
 | Feature | Description |
 | --- | --- |
-| 🔌 **11 catalog providers** | Claude, ChatGPT, DeepSeek, Kimi, Qwen, GLM, Grok, Gemini, Perplexity, Doubao, Xiaomimo — 24 models |
+| 🔌 **12 catalog providers** | Claude, ChatGPT, DeepSeek, Kimi, Qwen, GLM, Grok, Gemini, Perplexity, Doubao, Xiaomimo, Venice AI — 28 models |
+| 🦁 **Venice AI Web** | Native protocol adapter for the [Venice](https://venice.ai) web interface (privacy-focused, uncensored models): request transformation, replayed browser session, NDJSON stream mapping and automatic Clerk JWT refresh — ported from Chat2API-web's Venice integration |
 | ➕ **Custom providers** | Any OpenAI-compatible endpoint + model remapping |
 | 🔄 **Dual API format** | OpenAI (`/v1/chat/completions`) + Anthropic (`/v1/messages`) |
 | 🔄 **Router** | Fallbacks + exponential-backoff retries per provider |
@@ -161,10 +162,34 @@ Per-provider capture plans (login URL + which cookie/localStorage key authentica
 | Grok | cookies `sso`/`sso-rw` | ⚠️ best-effort, unverified |
 | Gemini | cookies `__Secure-1PSID`/`__Secure-3PSID` | ⚠️ best-effort, unverified |
 | Doubao | localStorage `accessToken` / cookie `sessionid` | ⚠️ best-effort, unverified |
+| Venice | session cookies (chat JWT pasted manually) | ⚠️ best-effort, unverified |
 
 "Verified" plans are ported from Chat2API-WXS's extraction configs; the UI marks the rest
 and asks you to double-check before relying on them. You complete any login challenge
 (including captchas) yourself — the app only captures the session you create.
+
+### Venice AI sessions (auto-refreshed Clerk JWTs)
+
+`venice-web` is a dedicated protocol provider (ported from Chat2API-web's Venice
+integration) that talks to Venice's internal `outerface.venice.ai` inference API instead
+of an OpenAI-compatible upstream:
+
+- **Request transformation** — OpenAI-style messages become Venice's internal payload:
+  system messages collapse into `systemPrompt`, user/assistant turns into the `prompt`
+  array, catalog model ids map to Venice's internal `modelId`s (e.g. `glm-5.2` →
+  `e2ee-glm-5-2-p`), and the required `x-venice-*` headers are filled in.
+- **Automatic JWT refresh** — the chat token is a Clerk JWT that lives for roughly a
+  minute. Before every request the provider checks the expiry and, if needed, exchanges
+  the token at `clerk.venice.ai` for a fresh one (single-flight per account, cached in
+  memory) and persists it back into the account.
+- **Stream mapping** — Venice's NDJSON stream (`kind: meta/content`) is translated to the
+  bridge's unified events; `reasoning_content` surfaces as thinking deltas.
+
+To add a Venice account: log into [venice.ai](https://venice.ai) (capture the session
+cookies with the embedded browser, or paste the Cookie header), then paste the JWT from
+DevTools → Network → any `outerface.venice.ai` request → Request Headers →
+`Authorization: Bearer …` as the account token. Expired JWTs refresh themselves as long
+as the cookies are alive; multi-account rotation works like every other provider.
 
 ### Load balancing across accounts
 
@@ -278,8 +303,12 @@ then serve `qwen-web/*` models through that session.
 | `doubao-web/doubao-seed-2.0-lite` | Doubao Seed 2.0 Lite | 256K | doubao.com |
 | `xiaomimo-web/mimo-v2.6-pro` | MiMo V2.6 Pro | 128K | xiaomimo.com |
 | `xiaomimo-web/mimo-v2.6-flash` | MiMo V2.6 Flash | 128K | xiaomimo.com |
+| `venice-web/glm-5.2` | GLM 5.2 | 128K | venice.ai |
+| `venice-web/deepseek-v4-flash` | DeepSeek V4 Flash | 128K | venice.ai |
+| `venice-web/qwen3.6-35b-a3b-uncensored` | Qwen3.6 35B A3B Uncensored | 128K | venice.ai |
+| `venice-web/gpt-oss-120b` | GPT OSS 120B | 128K | venice.ai |
 
-Lineup refreshed December 2026 (Opus/Sonnet 5.6 · GPT-5.6 Sol/Terra · DeepSeek V4.1-Flash · Kimi K3/K3.2-Flash · Qwen4 · GLM-5.4 · Grok 4.7 · Gemini 4/3.1 Pro · Sonar · Doubao Seed 2.0 · MiMo V2.6). Context windows are the published maximums; verify with each platform if precision matters.
+Lineup refreshed December 2026 (Opus/Sonnet 5.6 · GPT-5.6 Sol/Terra · DeepSeek V4.1-Flash · Kimi K3/K3.2-Flash · Qwen4 · GLM-5.4 · Grok 4.7 · Gemini 4/3.1 Pro · Sonar · Doubao Seed 2.0 · MiMo V2.6 · Venice GLM 5.2 / DeepSeek V4 Flash / Qwen3.6 35B / GPT OSS 120B). Context windows are the published maximums; verify with each platform if precision matters.
 
 Each catalog entry needs an upstream configured in the app before it serves requests.
 

@@ -91,6 +91,19 @@ object WebProviderCatalog {
                 UpstreamModel("mimo-v2.6-flash", "MiMo V2.6 Flash"),
             ),
         ),
+        ProviderConfig(
+            id = "venice-web", name = "Venice AI Web", website = "https://venice.ai", catalog = true,
+            models = listOf(
+                UpstreamModel("glm-5.2", "GLM 5.2", upstreamId = "e2ee-glm-5-2-p"),
+                UpstreamModel("deepseek-v4-flash", "DeepSeek V4 Flash", upstreamId = "e2ee-deepseek-v4-flash"),
+                UpstreamModel(
+                    "qwen3.6-35b-a3b-uncensored",
+                    "Qwen3.6 35B A3B Uncensored",
+                    upstreamId = "e2ee-qwen3-6-35b-a3b-uncensored-p",
+                ),
+                UpstreamModel("gpt-oss-120b", "GPT OSS 120B", upstreamId = "e2ee-gpt-oss-120b-p"),
+            ),
+        ),
     )
 
     /** Quick-configure presets for common OpenAI-compatible upstreams. */
